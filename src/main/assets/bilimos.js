@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    // === 1. ПЕРЕХВАТ ДАННЫХ БИЛИМКЛАССА (ставится до загрузки DOM) ===
+    // === 1. ПЕРЕХВАТ ДАННЫХ БИЛИМКЛАССА ===
     if (!window.__bosHooked) {
         window.__bosHooked = true;
         window.__bosAuth = null;
@@ -37,7 +37,6 @@
                 if (window.__bosStore.urls.length > 25) window.__bosStore.urls.shift();
             }
 
-            // 1. Массив предметов из /diary/quarter
             if (url.includes('/diary/quarter') && Array.isArray(data.data)) {
                 data.data.forEach(item => {
                     if (!item || !item.subjectId) return;
@@ -64,7 +63,6 @@
                 });
             }
 
-            // 2. Список предметов из /subjects
             if (url.includes('/subjects') && Array.isArray(data.data)) {
                 data.data.forEach(item => {
                     const id = String(item.subjectId || item.id || '');
@@ -85,7 +83,6 @@
                 });
             }
 
-            // 3. Оценки и посещаемость из /diary/quarter (словарь)
             if (url.includes('/diary/quarter') && data.data && !Array.isArray(data.data)) {
                 const keys = Object.keys(data.data);
                 if (keys.length > 0) {
@@ -141,7 +138,7 @@
         };
     }
 
-    // === 2. ИНТЕРФЕЙС BILIMOS (ставится когда DOM готов) ===
+    // === 2. ИНТЕРФЕЙС BILIMOS ===
     if (window.__bosMounted || !document.body) return;
     window.__bosMounted = true;
 
@@ -399,7 +396,6 @@
             align-items: center;
         }
 
-        /* Цифровой пёсель */
         .pet-card {
             background: var(--surface);
             border: 1px solid var(--border);
@@ -632,7 +628,6 @@
         </div>
 
         <div class="bos-main">
-            <!-- 1. ОБЗОР -->
             <div class="bos-page active" id="pg-home">
                 <div id="sync-banner"></div>
                 <div id="pet-container"></div>
@@ -657,7 +652,6 @@
                 <div id="home-recent"></div>
             </div>
 
-            <!-- 2. ОЦЕНКИ -->
             <div class="bos-page" id="pg-grades">
                 <div class="seg-wrap" id="q-seg">
                     <button class="seg-btn" data-q="1">1 ч.</button>
@@ -675,7 +669,6 @@
                 <div id="grades-list"></div>
             </div>
 
-            <!-- 3. УЧЁБА -->
             <div class="bos-page" id="pg-study">
                 <div class="card">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
@@ -721,7 +714,6 @@
                 </div>
             </div>
 
-            <!-- 4. СТИЛЬ И НАСТРОЙКИ -->
             <div class="bos-page" id="pg-settings">
                 <div class="sec-label" style="margin-top:4px;"><span>Цветовая тема</span></div>
                 <div id="themes-list" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;"></div>
@@ -782,7 +774,6 @@
     }
     lockBgScroll(true);
 
-    // === КНОПКА НАЗАД ===
     let activeTab = 'home';
     window.__bosHandleBack = function () {
         if (sheetBg.classList.contains('open')) {
@@ -797,7 +788,6 @@
         return false;
     };
 
-    // === ТЕМЫ ===
     function applyTheme(key) {
         const t = THEMES[key] || THEMES.ios_dark;
         const s = document.documentElement.style;
@@ -849,7 +839,6 @@
     }
     applyTheme(localStorage.getItem('bos_theme_v5') || 'ios_dark');
 
-    // === НАВИГАЦИЯ ===
     const TITLES = { home: 'Обзор', grades: 'Оценки', study: 'Учёба', settings: 'Стиль' };
     function switchTab(id) {
         activeTab = id;
@@ -877,7 +866,6 @@
     document.getElementById('row-openweb').onclick = openOriginalWeb;
     fabBack.onclick = openBilimOS;
 
-    // Авто-скрытие на экране входа
     setInterval(() => {
         const isAuth = location.href.includes('login') || location.href.includes('auth') || document.querySelector('input[type="password"]');
         if (isAuth && !app.classList.contains('minimized')) {
@@ -887,7 +875,6 @@
         }
     }, 1200);
 
-    // Синхронизация (с учётом Bearer токена, если он есть)
     document.getElementById('btn-sync').onclick = function () {
         haptic('tap');
         const btn = this;
@@ -909,7 +896,6 @@
         }
     };
 
-    // === ЧЕТВЕРТИ ПО ВРЕМЕНИ КАЗАХСТАНА (UTC+5) ===
     function detectQuarter(isoStr) {
         if (!isoStr) return 0;
         const dt = new Date(isoStr);
@@ -957,7 +943,6 @@
         };
     });
 
-    // === ЦИФРОВОЙ ПЁСЕЛЬ ===
     function loadPet() {
         try {
             return JSON.parse(localStorage.getItem('bos_pet_v5') || 'null') || {
@@ -1156,7 +1141,6 @@
         }
     }
 
-    // === РАСЧЁТ ПРЕДМЕТОВ ===
     function computeData(quarterFilter) {
         const store = window.__bosStore || { subjects: {}, marks: {} };
         const map = {};
@@ -1264,7 +1248,6 @@
         `;
     }
 
-    // === ШТОРКА ПРЕДМЕТА + СИМУЛЯТОР ===
     function openSubjectSheet(subj) {
         haptic('tap');
         const schedSorTotal = (subj.scheduledSorMax || []).reduce((a, b) => a + b, 0);
@@ -1400,7 +1383,6 @@
         sheetBg.classList.add('open');
     }
 
-    // === ГЛАВНЫЙ РЕНДЕР ===
     function renderAll() {
         const { list, att, recent } = computeData(selectedQ);
         const graded = list.filter(s => s.pct !== null);
@@ -1543,7 +1525,6 @@
     };
     renderAll();
 
-    // === ТАЙМЕР ===
     let tmInt = null, tmTotal = 25 * 60, tmLeft = 25 * 60;
     function drawTimer() {
         const m = String(Math.floor(tmLeft / 60)).padStart(2, '0');
@@ -1579,7 +1560,6 @@
         drawTimer();
     };
 
-    // === ДОМАШКА ===
     function renderHw() {
         let list = [];
         try { list = JSON.parse(localStorage.getItem('bos_hw_v5') || '[]'); } catch (e) {}
@@ -1630,7 +1610,6 @@
         renderHw();
     };
 
-    // === БЕЗОПАСНЫЙ КАЛЬКУЛЯТОР ===
     let calcExpr = '0';
     const calcDisp = document.getElementById('calc-disp');
     function safeEval(expr) {
@@ -1683,7 +1662,6 @@
         };
     });
 
-    // === НАСТРОЙКИ ===
     let wakeOn = false;
     document.getElementById('row-wake').onclick = () => {
         haptic('tap');
