@@ -6,8 +6,10 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.view.Display;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.Window;
@@ -89,6 +91,30 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void enableMaxRefreshRate() {
+        try {
+            Window w = getWindow();
+            w.setFlags(
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+            );
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Display display = getWindowManager().getDefaultDisplay();
+                Display.Mode[] modes = display.getSupportedModes();
+                Display.Mode bestMode = display.getMode();
+                for (Display.Mode m : modes) {
+                    if (m.getRefreshRate() > bestMode.getRefreshRate()) {
+                        bestMode = m;
+                    }
+                }
+                WindowManager.LayoutParams lp = w.getAttributes();
+                lp.preferredDisplayModeId = bestMode.getModeId();
+                lp.preferredRefreshRate = bestMode.getRefreshRate();
+                w.setAttributes(lp);
+            }
+        } catch (Exception ignored) {}
+    }
+
     private String readAsset(String fileName) {
         StringBuilder sb = new StringBuilder();
         try (InputStream is = getAssets().open(fileName);
@@ -113,12 +139,14 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
+        enableMaxRefreshRate();
         getWindow().setStatusBarColor(Color.parseColor("#000000"));
 
         cachedScript = readAsset("bilimos.js");
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#000000"));
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         setContentView(webView);
 
         WebSettings s = webView.getSettings();
