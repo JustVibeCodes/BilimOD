@@ -8,10 +8,10 @@ android {
 
     defaultConfig {
         applicationId "com.bilim.mod"
-        minSdk 24
+        minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode 18
+        versionName "18.0"
     }
 
     buildTypes {
