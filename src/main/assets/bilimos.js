@@ -1,6 +1,6 @@
 (function () {
     'use strict';
-    const VER = '2.0.2 // Cullinan';
+    const VER = '2.0.3 // Cullinan';
     const LS = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
     const SS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -212,13 +212,11 @@
             if (ch) flush(m, lCnt, coins);
         }
 
-        // DOM fallback scraper for BilimClass /diary page
         window.__bosScrapeDom = () => {
             const S = window.__bosS, cfg = LS('bos_cfg21', LS('bos_cfg20', { shift: '', dur: 45 }));
             const bells = getBells(cfg), dur = cfg.dur || 45;
             const subNames = Object.values(S.sub || {}).map(x => x.name).filter(Boolean);
             let added = 0;
-            // Find date headers or day columns on page
             const text = document.body?.innerText || '';
             const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
             let curDw = -1, seq = 0;
@@ -306,50 +304,61 @@
         const root = host.attachShadow({ mode: 'open' });
         const $ = id => root.getElementById(id);
 
-        const CFG = Object.assign({ bg: 'glass', ac: '#3B82F6', shift: '', dur: 45, cBells: SHIFTS.custom.t, wStyle: 'oled', wAvg: true, snd: true, hap: true, notif: true }, LS('bos_cfg21', LS('bos_cfg20', LS('bos_cfg19', {}))));
+        const CFG = Object.assign({ bg: 'glass', ac: '#6366F1', shift: '', dur: 45, cBells: SHIFTS.custom.t, wStyle: 'oled', wAvg: true, snd: true, hap: true, notif: true }, LS('bos_cfg21', LS('bos_cfg20', LS('bos_cfg19', {}))));
         if (!['glass', 'cyber', 'aurora', 'vision'].includes(CFG.bg)) CFG.bg = 'glass';
         const svCfg = () => SS('bos_cfg21', CFG);
         let bgData = '';
 
+        // DRIBBBLE-GRADE HIGH-CONTRAST GRADIENT THEMES (120 FPS)
         const BGS = {
             glass: {
-                n: 'Liquid Glass', l: 0, st: '#040712',
-                bgGrad: 'radial-gradient(circle at 12% 8%, #152852 0%, #040712 48%), radial-gradient(circle at 88% 90%, #1E1B4B 0%, #040712 52%), #040712',
-                s1: 'linear-gradient(155deg, rgba(30,38,64,0.88), rgba(14,18,32,0.92))',
-                s2: 'rgba(34,42,68,0.90)', s3: 'rgba(54,66,102,0.92)',
-                bd: 'rgba(255,255,255,0.10)', sp: 'rgba(255,255,255,0.26)',
-                tx: '#F8FAFC', mu: '#94A3B8', rad: '24px'
+                n: 'Liquid Glass', l: 0, st: '#060918',
+                bgGrad: 'radial-gradient(circle at 8% 6%, rgba(59,130,246,0.45) 0%, transparent 46%), radial-gradient(circle at 92% 18%, rgba(236,72,153,0.32) 0%, transparent 44%), radial-gradient(circle at 50% 96%, rgba(99,102,241,0.38) 0%, #060918 58%), #060918',
+                hero1: 'linear-gradient(135deg, rgba(59,130,246,0.34) 0%, rgba(99,102,241,0.22) 55%, rgba(15,23,42,0.92) 100%)',
+                hero2: 'linear-gradient(135deg, rgba(236,72,153,0.30) 0%, rgba(139,92,246,0.22) 55%, rgba(15,23,42,0.92) 100%)',
+                s1: 'linear-gradient(160deg, rgba(26,34,62,0.90), rgba(12,16,32,0.94))',
+                s2: 'rgba(32,42,76,0.92)', s3: 'rgba(54,68,116,0.95)',
+                bd: 'rgba(148,163,184,0.16)', sp: 'rgba(255,255,255,0.42)',
+                tx: '#FFFFFF', mu: '#A5B4FC', rad: '24px', defAc: '#6366F1'
             },
             cyber: {
                 n: 'Cyber Minimal', l: 0, st: '#000000',
-                bgGrad: 'linear-gradient(180deg, #000000 0%, #060910 100%)',
-                s1: 'linear-gradient(160deg, #0C1018, #06080D)',
-                s2: '#111622', s3: '#1D263B',
-                bd: 'rgba(34,211,238,0.24)', sp: 'rgba(34,211,238,0.62)',
-                tx: '#F1F5F9', mu: '#64748B', rad: '14px'
+                bgGrad: 'radial-gradient(rgba(204,255,0,0.14) 1px, transparent 1px), radial-gradient(circle at 85% 12%, rgba(0,240,255,0.20) 0%, transparent 45%), #000000',
+                bgSize: '20px 20px, 100% 100%, 100% 100%',
+                hero1: 'linear-gradient(135deg, rgba(204,255,0,0.22) 0%, rgba(0,240,255,0.10) 55%, #07090D 100%)',
+                hero2: 'linear-gradient(135deg, rgba(0,240,255,0.22) 0%, rgba(204,255,0,0.08) 55%, #07090D 100%)',
+                s1: 'linear-gradient(165deg, #0D1117, #06080B)',
+                s2: '#131922', s3: '#1F2937',
+                bd: 'rgba(204,255,0,0.26)', sp: 'rgba(204,255,0,0.75)',
+                tx: '#FFFFFF', mu: '#9CA3AF', rad: '14px', defAc: '#CCFF00'
             },
             aurora: {
-                n: 'Aurora', l: 0, st: '#030E0E',
-                bgGrad: 'radial-gradient(circle at 12% 14%, #0B3B33 0%, transparent 48%), radial-gradient(circle at 88% 24%, #26174A 0%, transparent 50%), radial-gradient(circle at 50% 94%, #083344 0%, #030E0E 55%), #030E0E',
-                s1: 'linear-gradient(150deg, rgba(16,46,44,0.86), rgba(14,22,38,0.92))',
-                s2: 'rgba(22,60,58,0.88)', s3: 'rgba(36,88,84,0.92)',
-                bd: 'rgba(110,231,183,0.16)', sp: 'rgba(167,243,208,0.34)',
-                tx: '#ECFDF5', mu: '#6EE7B7', rad: '26px'
+                n: 'Aurora', l: 0, st: '#020B0D',
+                bgGrad: 'radial-gradient(circle at 10% 10%, rgba(0,255,163,0.36) 0%, transparent 46%), radial-gradient(circle at 90% 22%, rgba(124,58,237,0.42) 0%, transparent 48%), radial-gradient(circle at 45% 95%, rgba(6,182,212,0.34) 0%, #020B0D 56%), #020B0D',
+                hero1: 'linear-gradient(135deg, rgba(0,255,163,0.28) 0%, rgba(6,182,212,0.20) 55%, rgba(7,22,26,0.92) 100%)',
+                hero2: 'linear-gradient(135deg, rgba(139,92,246,0.32) 0%, rgba(0,255,163,0.16) 55%, rgba(7,22,26,0.92) 100%)',
+                s1: 'linear-gradient(155deg, rgba(14,44,44,0.88), rgba(10,18,32,0.94))',
+                s2: 'rgba(20,58,58,0.90)', s3: 'rgba(34,88,86,0.94)',
+                bd: 'rgba(52,211,153,0.22)', sp: 'rgba(110,231,183,0.52)',
+                tx: '#ECFDF5', mu: '#6EE7B7', rad: '26px', defAc: '#10B981'
             },
             vision: {
-                n: 'visionOS', l: 1, st: '#E6ECF7',
-                bgGrad: 'radial-gradient(circle at 15% 10%, #DBEAFE 0%, transparent 50%), radial-gradient(circle at 85% 88%, #EDE9FE 0%, #E6ECF7 55%), #E6ECF7',
-                s1: 'linear-gradient(155deg, rgba(255,255,255,0.95), rgba(242,246,253,0.90))',
-                s2: 'rgba(232,238,250,0.94)', s3: 'rgba(203,213,225,0.96)',
+                n: 'visionOS', l: 1, st: '#EEF2FA',
+                bgGrad: 'radial-gradient(circle at 12% 8%, rgba(56,189,248,0.28) 0%, transparent 48%), radial-gradient(circle at 88% 18%, rgba(192,132,252,0.26) 0%, transparent 46%), radial-gradient(circle at 50% 95%, rgba(251,146,60,0.18) 0%, #EEF2FA 55%), #EEF2FA',
+                hero1: 'linear-gradient(135deg, rgba(59,130,246,0.16) 0%, rgba(147,197,253,0.24) 50%, rgba(255,255,255,0.96) 100%)',
+                hero2: 'linear-gradient(135deg, rgba(168,85,247,0.15) 0%, rgba(244,114,182,0.16) 50%, rgba(255,255,255,0.96) 100%)',
+                s1: 'linear-gradient(155deg, #FFFFFF, rgba(244,247,254,0.94))',
+                s2: '#E4EBF8', s3: '#CBD5E1',
                 bd: 'rgba(15,23,42,0.08)', sp: '#FFFFFF',
-                tx: '#0F172A', mu: '#475569', rad: '24px'
+                tx: '#0F172A', mu: '#475569', rad: '24px', defAc: '#3B82F6'
             }
         };
         const WSTYLES = { oled: 'OLED', midnight: 'Синий', emerald: 'Изумруд', nothing: 'Nothing', light: 'Светлый' };
-        const ACS = ['#3B82F6', '#06B6D4', '#10B981', '#8B5CF6', '#F43F5E', '#F59E0B'];
+        const ACS = ['#6366F1', '#06B6D4', '#10B981', '#CCFF00', '#F43F5E', '#F59E0B'];
         const PAL = ['#3B82F6', '#8B5CF6', '#10B981', '#F59E0B', '#EC4899', '#06B6D4'];
         const sCol = nm => { let h = 0; for (let i = 0; i < String(nm).length; i++) h = (h * 31 + nm.charCodeAt(i)) | 0; return PAL[Math.abs(h) % PAL.length]; };
         const rgba = (hx, a) => { const h = hx.replace('#', ''), n = parseInt(h, 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
+        const isDarkAc = hx => ['#CCFF00', '#00F0FF', '#FBBF24'].includes(String(hx).toUpperCase());
 
         let actx = null;
         const playSnd = type => {
@@ -380,57 +389,59 @@
             *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Google Sans",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
             @keyframes slideUp{from{transform:translate3d(0,100%,0)}to{transform:translate3d(0,0,0)}}
             @keyframes bob{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-5px,0)}}
-            #app{position:fixed;inset:0;width:100%;height:100%;background:var(--bg);background-size:cover;background-position:center;color:var(--tx);display:flex;flex-direction:column;font-variant-numeric:tabular-nums;pointer-events:auto;overflow:hidden}
+            #app{position:fixed;inset:0;width:100%;height:100%;background:var(--bg);background-size:var(--bgSz);background-position:center;color:var(--tx);display:flex;flex-direction:column;font-variant-numeric:tabular-nums;pointer-events:auto;overflow:hidden}
             #app.img::before{content:'';position:absolute;inset:0;background:rgba(0,0,0,.62);pointer-events:none;z-index:0}
             #app.min{display:none}
             #app>*{position:relative;z-index:1}
-            .sp-glass{background:var(--s1);border:1px solid var(--bd);border-top-color:var(--sp);border-left-color:var(--sp);box-shadow:0 6px 18px rgba(0,0,0,.22);contain:layout style paint;transition:transform .12s ease-out}
+            .sp-glass{background:var(--s1);border:1px solid var(--bd);border-top-color:var(--sp);border-left-color:var(--sp);box-shadow:0 8px 24px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.14);contain:layout style paint;transition:transform .12s ease-out}
+            .sp-hero1{background:var(--hero1);border:1px solid var(--bd);border-top-color:var(--sp);border-left-color:var(--sp);box-shadow:0 12px 28px var(--as),inset 0 1px 0 rgba(255,255,255,.22);contain:layout style paint;transition:transform .12s ease-out}
+            .sp-hero2{background:var(--hero2);border:1px solid var(--bd);border-top-color:var(--sp);border-left-color:var(--sp);box-shadow:0 12px 28px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.22);contain:layout style paint;transition:transform .12s ease-out}
             .sp-tap:active{transform:scale3d(.97,.97,1)}
             #isl{position:fixed;top:10px;left:50%;transform:translate3d(-50%,0,0);border-radius:99px;padding:6px 15px;font-size:11.5px;font-weight:800;display:flex;align-items:center;gap:8px;z-index:20;white-space:nowrap;pointer-events:auto;cursor:pointer}
             #isl:active{transform:translate3d(-50%,0,0) scale3d(.95,.95,1)}
-            .id{width:7px;height:7px;border-radius:50%;background:var(--gr)}
+            .id{width:7px;height:7px;border-radius:50%;background:var(--gr);box-shadow:0 0 8px var(--gr)}
             #fab-bar{position:fixed;bottom:14px;left:14px;right:14px;display:none;gap:8px;z-index:15;pointer-events:auto}
             #fab-bar.on{display:flex}
-            #fab{flex:1;background:linear-gradient(135deg,var(--ac),#6366F1);color:#fff;border:1px solid rgba(255,255,255,.32);border-radius:var(--rad);padding:13px 15px;font:800 13px inherit;display:flex;align-items:center;justify-content:space-between;box-shadow:0 8px 20px var(--ag)}
+            #fab{flex:1;background:linear-gradient(135deg,var(--ac),#8B5CF6);color:var(--actx);border:1px solid rgba(255,255,255,.35);border-radius:var(--rad);padding:13px 15px;font:800 13px inherit;display:flex;align-items:center;justify-content:space-between;box-shadow:0 8px 22px var(--ag)}
             #fab-dom{background:var(--s1);color:var(--tx);border:1px solid var(--sp);border-radius:var(--rad);padding:0 14px;font:800 12px inherit;box-shadow:0 8px 20px rgba(0,0,0,.35)}
             .hd{padding:44px 16px 8px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
-            .ht{font-size:25px;font-weight:900;letter-spacing:-.5px;color:var(--tx)}
+            .ht{font-size:26px;font-weight:900;letter-spacing:-.6px;color:var(--tx)}
             .cb{height:36px;padding:0 11px;border-radius:calc(var(--rad) * .6);color:var(--tx);display:inline-flex;align-items:center;justify-content:center;gap:5px;font:700 13px inherit}
             .cb:active,.bt:active,.b2:active{transform:scale3d(.95,.95,1)}
             .qb{display:flex;gap:5px;padding:0 14px 8px;flex-shrink:0}
             .qb button{flex:1;background:var(--s2);border:1px solid var(--bd);color:var(--mu);padding:7px 0;border-radius:calc(var(--rad) * .6);font:800 11.5px inherit}
-            .qb button.on{background:linear-gradient(135deg,var(--ac),#6366F1);color:#fff;border-color:rgba(255,255,255,.35)}
+            .qb button.on{background:linear-gradient(135deg,var(--ac),#8B5CF6);color:var(--actx);border-color:rgba(255,255,255,.38);box-shadow:0 4px 14px var(--ag)}
             .mn{flex:1;min-height:0;overflow-y:auto;padding:2px 14px 18px;-webkit-overflow-scrolling:touch;will-change:scroll-position}
             .pg{display:none}.pg.on{display:block}
             .bento-grid{display:grid;grid-template-columns:1.18fr .82fr;gap:9px;margin-bottom:9px}
             .btile{border-radius:var(--rad);padding:13px 14px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between}
-            .btile.tall{grid-row:span 2;min-height:208px}
+            .btile.tall{grid-row:span 2;min-height:210px}
             .b-lbl{font-size:9.5px;font-weight:800;letter-spacing:.75px;text-transform:uppercase;color:var(--mu);display:flex;align-items:center;justify-content:space-between;gap:4px}
             .cd{border-radius:var(--rad);padding:14px 15px;margin:0 0 10px}
             .row{display:flex;align-items:center;gap:10px}.bet{display:flex;justify-content:space-between;align-items:center;gap:8px}
             .g2{display:grid;grid-template-columns:1fr 1fr;gap:9px}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.g5{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
             .sl{font-size:10.5px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--mu);margin:13px 4px 7px;display:flex;justify-content:space-between}
-            .sg{background:var(--s2);border:1px solid var(--bd);border-radius:calc(var(--rad) * .62);padding:3px;display:flex;gap:3px}
+            .sg{background:rgba(0,0,0,.22);border:1px solid var(--bd);border-radius:calc(var(--rad) * .62);padding:3px;display:flex;gap:3px}
             .sg button{flex:1;background:0;border:0;color:var(--mu);padding:6px 2px;border-radius:calc(var(--rad) * .48);font:800 11px inherit}
-            .sg button.on{background:var(--s3);color:var(--tx)}
+            .sg button.on{background:var(--ac);color:var(--actx)}
             .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
             .chip{background:var(--s2);border:1px solid var(--bd);color:var(--mu);padding:6px 12px;border-radius:99px;font:800 11.5px inherit;white-space:nowrap}
             .chip.on{background:var(--as);color:var(--ac);border-color:var(--ac)}
             .tg{display:inline-block;font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:8px;background:var(--s2);color:var(--mu);margin:2px 4px 0 0}
             .ch{display:inline-flex;align-items:center;font-size:11px;font-weight:800;padding:4px 9px;border-radius:9px;margin:3px 4px 0 0;background:var(--s2);color:var(--tx)}
             .pill{min-width:36px;height:36px;border-radius:calc(var(--rad) * .55);display:inline-flex;align-items:center;justify-content:center;font-size:16px;font-weight:900;flex-shrink:0}
-            .br{height:6px;background:var(--s3);border-radius:99px;overflow:hidden;margin-top:7px}.br i{display:block;height:100%;border-radius:99px}
+            .br{height:6px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;margin-top:7px}.br i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--ac),#EC4899)}
             .dkw{flex-shrink:0;padding:6px 14px 12px}
             .dk{width:100%;border-radius:calc(var(--rad) + 4px);padding:5px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
             .dk button{width:100%;background:0;border:0;color:var(--mu);padding:8px 2px;border-radius:var(--rad);font:800 10px inherit;display:flex;flex-direction:column;align-items:center;gap:3px;position:relative}
             .dk button svg{width:20px;height:20px}
-            .dk button.on{background:var(--as);color:var(--ac);box-shadow:inset 0 0 0 1px var(--sp)}
+            .dk button.on{background:linear-gradient(135deg,var(--as),rgba(236,72,153,.16));color:var(--ac);box-shadow:inset 0 0 0 1px var(--sp)}
             .dk-bdg{position:absolute;top:5px;right:24%;background:var(--or);color:#000;font-size:9px;font-weight:900;padding:1px 5px;border-radius:99px}
-            #shbg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:30;align-items:flex-end;pointer-events:auto}
+            #shbg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.74);z-index:30;align-items:flex-end;pointer-events:auto}
             #shbg.on{display:flex}
             .sh{width:100%;max-height:90vh;overflow-y:auto;background:var(--s1);color:var(--tx);border-top:1px solid var(--sp);border-radius:30px 30px 0 0;padding:10px 16px 34px;animation:slideUp .18s ease-out}
             .sh-bar{width:42px;height:4px;border-radius:99px;background:var(--s3);margin:0 auto 12px}
-            .bt{width:100%;background:linear-gradient(135deg,var(--ac),#6366F1);color:#fff;border:1px solid rgba(255,255,255,.28);padding:13px;border-radius:calc(var(--rad) * .7);font:800 13.5px inherit}
+            .bt{width:100%;background:linear-gradient(135deg,var(--ac),#8B5CF6);color:var(--actx);border:1px solid rgba(255,255,255,.32);padding:13px;border-radius:calc(var(--rad) * .7);font:800 13.5px inherit;box-shadow:0 6px 18px var(--ag)}
             .b2{background:var(--s2);border:1px solid var(--bd);border-top-color:var(--sp);color:var(--tx);padding:10px 11px;border-radius:calc(var(--rad) * .6);font:700 12px inherit}
             .ip{width:100%;background:var(--s2);border:1px solid var(--bd);color:var(--tx);padding:11px 12px;border-radius:calc(var(--rad) * .6);font:600 13px inherit;outline:0}
             .sw{width:46px;height:26px;border-radius:99px;background:var(--s3);position:relative;flex-shrink:0}.sw.on{background:var(--gr)}
@@ -471,8 +482,9 @@
         const lock = v => { document.documentElement.style.overflow = document.body.style.overflow = v ? 'hidden' : ''; };
 
         function applyStyle() {
-            const b = BGS[CFG.bg] || BGS.glass, a = CFG.ac || '#3B82F6';
-            $('bos-vars').textContent = `:host,#app,#isl,#fab-bar,#shbg,#tour{--bg:${bgData ? `url(${bgData})` : b.bgGrad};--s1:${b.s1};--s2:${b.s2};--s3:${b.s3};--bd:${b.bd};--sp:${b.sp};--tx:${b.tx};--mu:${b.mu};--rad:${b.rad};--ac:${a};--as:${rgba(a, .18)};--ag:${rgba(a, .38)};--gr:#10B981;--or:#F59E0B;--rd:#EF4444}`;
+            const b = BGS[CFG.bg] || BGS.glass, a = CFG.ac || b.defAc || '#6366F1';
+            const actxCol = isDarkAc(a) ? '#05080D' : '#FFFFFF';
+            $('bos-vars').textContent = `:host,#app,#isl,#fab-bar,#shbg,#tour{--bg:${bgData ? `url(${bgData})` : b.bgGrad};--bgSz:${bgData ? 'cover' : (b.bgSize || '100% 100%')};--hero1:${b.hero1};--hero2:${b.hero2};--s1:${b.s1};--s2:${b.s2};--s3:${b.s3};--bd:${b.bd};--sp:${b.sp};--tx:${b.tx};--mu:${b.mu};--rad:${b.rad};--ac:${a};--actx:${actxCol};--as:${rgba(a, .22)};--ag:${rgba(a, .42)};--gr:#10B981;--or:#F59E0B;--rd:#EF4444}`;
             app.classList.toggle('img', !!bgData);
             window.BilimNative?.setStatusBar?.(bgData ? '#000000' : b.st, !bgData && !!b.l);
             window.BilimNative?.setHaptics?.(!!CFG.hap);
@@ -564,7 +576,7 @@
                 $('fgo').style.background = focRun ? 'var(--rd)' : '';
             };
             opSh(`<div class="bet" style="margin-bottom:10px"><b style="font-size:19px">Фокус-таймер ⏱</b><button class="cb sp-glass" id="fx">✕</button></div>
-                <div class="cd sp-glass" style="text-align:center;padding:24px 14px">
+                <div class="cd sp-hero1" style="text-align:center;padding:24px 14px">
                     <div id="ftm" style="font-size:48px;font-weight:900;letter-spacing:1px">${fmtSec(focRun ? focLeft : focTotal)}</div>
                     <div style="font-size:12px;color:var(--mu);margin-top:4px">Экран не гаснет • Награда: +15 🪙 и +25 XP</div>
                 </div>
@@ -621,7 +633,7 @@
             { q: '#dk button[data-p="sched"]', t: 'Уроки и домашка', d: 'Тут твоё расписание, смена звонков и трекер ДЗ с дедлайнами.', pos: 'top' },
             { q: '#dk button[data-p="grades"]', t: 'Оценки и симулятор', d: 'Нажми на любой предмет внутри, чтобы прикинуть БЖБ/ТЖБ и узнать сколько «10» нужно до пятёрки.', pos: 'top' },
             { q: '#dk button[data-p="pet"]', t: 'Пиксельный питомец', d: 'Живой питомец с 4 эволюциями! Растёт от твоих 10-к и БЖБ — тапай по нему, он любит ласку.', pos: 'top' },
-            { q: '#bc', t: '4 темы, виджет и бэкап', d: 'Выбирай Liquid Glass, Cyber Minimal, Aurora или visionOS, ставь виджет на экран и сохраняй бэкап.', pos: 'bot' }
+            { q: '#bc', t: 'Темы Dribbble, виджет и бэкап', d: 'Переключай Liquid Glass, Cyber Minimal, Aurora и visionOS, ставь виджет на экран и делай бэкап.', pos: 'bot' }
         ];
         let tourIdx = 0;
         const endTour = () => { tourEl.classList.remove('on'); SS('bos_ver21', VER); askShiftIfNeeded(); };
@@ -644,11 +656,11 @@
         }
         function startTour() { clSh(); if (tab !== 'home') goTab('home'); tourIdx = 0; tourEl.classList.add('on'); setTimeout(renderTourStep, 60); }
         function showChangelog(manual) {
-            opSh(`<div class="bet" style="margin-bottom:8px"><b style="font-size:21px">BilimOS ${VER} 💎</b><span class="tg" style="color:var(--gr)">Fix</span></div>
-                <div class="cd sp-glass" style="font-size:13px;line-height:1.55">
-                    <div>📅 <b>Исправлена подгрузка расписания:</b> дни недели больше не затирают друг друга, плюс добавлена кнопка «Считать» прямо со страницы дневника</div>
-                    <div style="margin-top:6px">⚡ <b>120 FPS:</b> быстрый рендер без лагов скролла</div>
-                    <div style="margin-top:6px">🎨 <b>4 темы + Spatial Bento:</b> Liquid Glass, Cyber Minimal, Aurora, visionOS</div>
+            opSh(`<div class="bet" style="margin-bottom:8px"><b style="font-size:21px">BilimOS ${VER} 💎</b><span class="tg" style="color:var(--ac)">Dribbble UI</span></div>
+                <div class="cd sp-hero1" style="font-size:13px;line-height:1.55">
+                    <div>🎨 <b>Сочные темы и градиенты:</b> Liquid Glass, Cyber Minimal (dot-grid + acid lime), Aurora и visionOS</div>
+                    <div style="margin-top:6px">📅 <b>Умная подгрузка уроков:</b> не затирает дни + кнопка «Считать» со страницы</div>
+                    <div style="margin-top:6px">⚡ <b>120 FPS:</b> идеальная плавность скролла без лагов</div>
                 </div>
                 <button class="bt" id="up-gd" style="margin-bottom:8px">Пройти мини-гид (20 сек) →</button>
                 <button class="b2" id="up-sk" style="width:100%">${manual ? 'Закрыть' : 'Пропустить'}</button>`);
@@ -775,7 +787,7 @@
                 const el = `<circle cx="34" cy="34" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-dasharray="${Math.max(1, len - gap).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" stroke-linecap="round" transform="rotate(-90 34 34)"/>`;
                 off += len; return el;
             }).join('');
-            return `<svg width="68" height="68" viewBox="0 0 68 68" style="flex-shrink:0"><circle cx="34" cy="34" r="${R}" fill="none" stroke="var(--s3)" stroke-width="7" opacity=".3"/>${arcs}<text x="34" y="38" text-anchor="middle" fill="var(--tx)" font-size="11.5" font-weight="900">${esc(avgTxt)}</text></svg>`;
+            return `<svg width="68" height="68" viewBox="0 0 68 68" style="flex-shrink:0"><circle cx="34" cy="34" r="${R}" fill="none" stroke="var(--s3)" stroke-width="7" opacity=".35"/>${arcs}<text x="34" y="38" text-anchor="middle" fill="var(--tx)" font-size="11.5" font-weight="900">${esc(avgTxt)}</text></svg>`;
         };
 
         const ttCompactJson = () => {
@@ -826,12 +838,12 @@
         window.__bosResume = () => { updLive(true); if (tab === 'home' || tab === 'sched') render(); };
 
         const gCol = (m, mx = 10) => { const r = mx ? m / mx : 0; return r >= .85 ? 'var(--gr)' : r >= .65 ? 'var(--ac)' : r >= .4 ? 'var(--or)' : 'var(--rd)'; };
-        const mkBg = mk => mk === 5 ? 'rgba(16,185,129,.2);color:var(--gr)' : mk === 4 ? 'rgba(59,130,246,.2);color:var(--ac)' : mk === 3 ? 'rgba(245,158,11,.2);color:var(--or)' : 'rgba(239,68,68,.2);color:var(--rd)';
+        const mkBg = mk => mk === 5 ? 'rgba(16,185,129,.22);color:var(--gr)' : mk === 4 ? 'rgba(59,130,246,.22);color:var(--ac)' : mk === 3 ? 'rgba(245,158,11,.22);color:var(--or)' : 'rgba(239,68,68,.22);color:var(--rd)';
 
         function openSubj(s) {
             let fo = s.fo.map(x => ({ ...x })), sr = s.sG, sM = s.sM || 15, hS = s.sM > 0, sc = s.cG, cM = s.cM || (s.pt === 'halfyear' ? 0 : 25), hC = s.cM > 0;
             opSh(`<div class="bet" style="margin-bottom:10px"><b style="font-size:19px">${esc(s.name)}</b><button class="cb sp-glass" id="sx">✕</button></div>
-                <div class="cd sp-glass"><div id="spct" style="font-size:32px;font-weight:900">0%</div><div id="sn5" style="font-size:12px;color:var(--gr);font-weight:700;margin-top:2px"></div></div>
+                <div class="cd sp-hero1"><div id="spct" style="font-size:32px;font-weight:900">0%</div><div id="sn5" style="font-size:12px;color:var(--gr);font-weight:700;margin-top:2px"></div></div>
                 <div class="cd sp-glass">
                     <div id="sfo" style="margin-bottom:8px"></div>
                     <div class="g5" style="margin-bottom:12px">${[10, 9, 8, 7, 6].map(n => `<button class="b2" data-ad="${n}">+${n}</button>`).join('')}</div>
@@ -924,7 +936,7 @@
             opSh(`<div class="bet" style="margin-bottom:12px"><b style="font-size:19px">Настройки • ${VER}</b><button class="cb sp-glass" id="sx">✕</button></div>
                 <div class="cd sp-glass"><button class="bt" id="spin">${hasW ? 'Обновить виджет' : 'Добавить виджет на экран'}</button></div>
                 <div class="sl"><span>Тема интерфейса</span></div>
-                <div class="g2" style="margin-bottom:10px">${Object.entries(BGS).map(([k, v]) => `<div data-bg="${k}" style="background:${v.bgGrad};border:2px solid ${!bgData && CFG.bg === k ? 'var(--ac)' : v.bd};border-radius:14px;padding:11px 8px;text-align:center;cursor:pointer;font-size:12px;font-weight:800;color:${v.tx}">${v.n}</div>`).join('')}</div>
+                <div class="g2" style="margin-bottom:10px">${Object.entries(BGS).map(([k, v]) => `<div data-bg="${k}" style="background:${v.hero1};border:2px solid ${!bgData && CFG.bg === k ? 'var(--ac)' : v.bd};border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;font-size:12.5px;font-weight:800;color:${v.tx}">${v.n}</div>`).join('')}</div>
                 <div class="sl"><span>Стиль виджета и акцент</span></div>
                 <div class="g5" style="margin-bottom:8px">${Object.entries(WSTYLES).map(([k, v]) => `<button class="b2" data-ws="${k}" style="padding:8px 2px;font-size:10px;${CFG.wStyle === k ? 'border-color:var(--ac);color:var(--ac)' : ''}">${v}</button>`).join('')}</div>
                 <div class="cd sp-glass bet" style="padding:10px 14px">${ACS.map(c => `<span data-ac="${c}" style="width:28px;height:28px;border-radius:50%;background:${c};cursor:pointer;border:3px solid ${CFG.ac === c ? 'var(--tx)' : 'transparent'}"></span>`).join('')}</div>
@@ -936,7 +948,9 @@
             $('sguide').onclick = () => showChangelog(true);
             $('swb').onclick = () => openWeb(isOffline() ? 'https://www.bilimclass.kz/2026/summary-estimates?type=current' : null, 'w');
             $('spin').onclick = () => { updLive(true); hasW ? toast('Виджет обновлён') : window.BilimNative?.addWidget?.(); };
-            $('sh').querySelectorAll('[data-bg]').forEach(e => e.onclick = () => { CFG.bg = e.dataset.bg; bgData = ''; setBg(''); svCfg(); applyStyle(); updLive(true); openSet(); render(); });
+            $('sh').querySelectorAll('[data-bg]').forEach(e => e.onclick = () => {
+                CFG.bg = e.dataset.bg; CFG.ac = BGS[CFG.bg].defAc; bgData = ''; setBg(''); svCfg(); applyStyle(); updLive(true); openSet(); render();
+            });
             $('sh').querySelectorAll('[data-ws]').forEach(e => e.onclick = () => { CFG.wStyle = e.dataset.ws; svCfg(); updLive(true); openSet(); toast('Стиль виджета обновлён'); });
             $('sh').querySelectorAll('[data-ac]').forEach(e => e.onclick = () => { CFG.ac = e.dataset.ac; svCfg(); applyStyle(); updLive(true); openSet(); render(); });
             $('d40').onclick = () => { CFG.dur = 40; svCfg(); applyShiftAll(); updLive(true); openSet(); };
@@ -985,7 +999,7 @@
                     </div>
                     <div class="pill" style="background:${s.mk ? mkBg(s.mk) : 'var(--s2);color:var(--mu)'}">${s.mk || '—'}</div>
                 </div>
-                ${s.pct != null ? `<div class="br"><i style="width:${Math.min(100, s.pct)}%;background:${sCol(s.name)}"></i></div>` : ''}
+                ${s.pct != null ? `<div class="br"><i style="width:${Math.min(100, s.pct)}%;background:linear-gradient(90deg,${sCol(s.name)},var(--ac))"></i></div>` : ''}
             </div>`).join('') || '<div class="cd sp-glass" style="font-size:12.5px;color:var(--mu)">Ничего не найдено</div>';
             box.querySelectorAll('[data-si]').forEach(e => e.onclick = () => { const f = list.find(x => x.id === e.dataset.si); if (f) openSubj(f); });
         }
@@ -1017,7 +1031,7 @@
                         <div style="font-size:11px;font-weight:800;color:var(--gr)">ИДЁТ • ОСТ. ${lv.lf} МИН</div>
                         <div style="font-size:17px;font-weight:900;line-height:1.2;margin:3px 0">${esc(lv.l.nm)}</div>
                         <div style="font-size:11px;color:var(--mu)">${lv.l.st}–${lv.l.en}${lv.l.rm ? ' • Каб. ' + esc(lv.l.rm) : ''}</div>
-                        <div class="br"><i style="width:${lv.pc}%;background:var(--gr)"></i></div>
+                        <div class="br"><i style="width:${lv.pc}%;background:linear-gradient(90deg,var(--gr),var(--ac))"></i></div>
                         ${lv.nxt ? `<div style="font-size:10.5px;color:var(--mu);margin-top:8px;border-top:1px solid var(--bd);padding-top:6px">Далее: <b style="color:var(--tx)">${esc(lv.nxt.nm)}</b> (${lv.nxt.st})</div>` : ''}
                     </div>`;
                 } else if (lv.m === 'wait') {
@@ -1033,16 +1047,16 @@
                 }
 
                 $('p-home').innerHTML = `${isOffline() ? `<div class="cd sp-glass" style="border-color:var(--or);font-size:12px;font-weight:800;color:var(--or)">Оффлайн-режим • Показан локальный кэш</div>` : ''}
-                    ${noM && !isOffline() ? `<div class="cd sp-glass" style="border-color:var(--ac)"><div style="font-size:14px;font-weight:900;margin-bottom:8px">Загрузи оценки с BilimClass</div><button class="bt" id="hgm">Открыть оценки на сайте</button></div>` : ''}
+                    ${noM && !isOffline() ? `<div class="cd sp-hero1"><div style="font-size:14px;font-weight:900;margin-bottom:8px">Загрузи оценки с BilimClass</div><button class="bt" id="hgm">Открыть оценки на сайте</button></div>` : ''}
                     <div class="bento-grid">
-                        <div class="btile tall sp-glass sp-tap" id="hsc" style="cursor:pointer">
+                        <div class="btile tall sp-hero1 sp-tap" id="hsc" style="cursor:pointer">
                             <div>
                                 <div class="b-lbl"><span>РАСПИСАНИЕ</span><span style="color:var(--ac)">${hDay === 'today' ? DAYS[lv.dw] : DAYS[lv.nd]}</span></div>
                                 ${tileMain}
                             </div>
                             <div class="sg" id="h-sw" style="margin-top:10px"><button class="${hDay === 'today' ? 'on' : ''}" id="htod">Сегодня</button><button class="${hDay === 'tom' ? 'on' : ''}" id="htom">Далее</button></div>
                         </div>
-                        <div class="btile sp-glass sp-tap" id="hb-gpa" style="cursor:pointer">
+                        <div class="btile sp-hero2 sp-tap" id="hb-gpa" style="cursor:pointer">
                             <div class="b-lbl"><span>GPA ${gpa}</span></div>
                             <div class="bet" style="margin-top:4px">
                                 ${donutSvg(c5, c4, c3, c2, grd.length ? Math.round(avgNum) + '%' : '—')}
@@ -1088,7 +1102,7 @@
 
             if (tab === 'sched') {
                 const dL = lsOf(sD), lv = getLive(), curSh = SHIFTS[CFG.shift] || SHIFTS.s2_1400;
-                $('p-sched').innerHTML = `<div class="cd sp-glass bet" style="padding:11px 14px"><b id="ssh" style="font-size:13.5px;color:var(--ac);cursor:pointer">${curSh.n} ▾</b><div class="row" style="gap:6px"><button class="b2" id="sad">+ Урок</button><button class="b2" id="sclr" style="color:var(--mu)">Очистить</button><button class="b2" id="sre" style="color:var(--ac)">Загрузить</button></div></div>
+                $('p-sched').innerHTML = `<div class="cd sp-hero1 bet" style="padding:11px 14px"><b id="ssh" style="font-size:13.5px;color:var(--ac);cursor:pointer">${curSh.n} ▾</b><div class="row" style="gap:6px"><button class="b2" id="sad">+ Урок</button><button class="b2" id="sclr" style="color:var(--mu)">Очистить</button><button class="b2" id="sre" style="color:var(--ac)">Загрузить</button></div></div>
                     <div class="sg" style="margin-bottom:10px">${[1, 2, 3, 4, 5, 6].map(d => `<button class="${sD == d ? 'on' : ''}" data-d="${d}">${DAYS[d]}</button>`).join('')}</div>
                     ${dL.map((l, i) => {
                         const isNow = (lv.m === 'now' && String(lv.dw) === sD && lv.l.st === l.st);
@@ -1153,12 +1167,12 @@
                     playSnd('coin'); hap('ok'); SS('bos_pet21', p); render();
                 };
                 const shop = [{ id: 'v', n: 'Очки', c: 30 }, { id: 'cap', n: 'Кепка', c: 35 }, { id: 'h', n: 'Уши', c: 45 }, { id: 'c', n: 'Корона', c: 60 }, { id: 'bolt', n: 'Искры', c: 80 }];
-                $('p-pet').innerHTML = `<div class="cd sp-glass" style="text-align:center">
+                $('p-pet').innerHTML = `<div class="cd sp-hero2" style="text-align:center">
                         <div class="bet" style="font-size:12px;font-weight:800;margin-bottom:4px"><span>LVL ${p.lv} • ${evoName} • ⏱ ${p.foc || 0}</span><span style="color:var(--or)">🪙 ${p.c}</span></div>
                         <div class="pet-stage" id="pet-tap"><canvas id="pet-cv" width="120" height="120"></canvas></div>
                         <div id="pnm" style="font-size:19px;font-weight:900;margin-bottom:4px;cursor:pointer">${esc(p.n)} ✎</div>
                         <div style="font-size:11.5px;color:var(--mu)">Сытость ${p.h}% • XP ${p.xp}/${nx}</div>
-                        <div class="br"><i style="width:${p.h}%;background:${p.h > 40 ? 'var(--gr)' : 'var(--or)'}"></i></div>
+                        <div class="br"><i style="width:${p.h}%;background:linear-gradient(90deg,var(--gr),var(--ac))"></i></div>
                     </div>
                     <button class="bt" id="pdaily" style="margin-bottom:10px;${canDaily ? '' : 'opacity:.48'}">${canDaily ? 'Забрать бонус (+20 🪙 и Крекер)' : 'Бонус на сегодня взят ✓'}</button>
                     <div class="sl"><span>Покормить (награды за 10 / БЖБ / ТЖБ)</span></div>
