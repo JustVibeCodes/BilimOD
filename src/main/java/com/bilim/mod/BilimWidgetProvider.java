@@ -4,13 +4,50 @@ import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.*;
-import android.graphics.Color;
+import android.graphics.*;
 import android.os.Build;
 import android.widget.RemoteViews;
 
 public class BilimWidgetProvider extends AppWidgetProvider {
     @Override public void onUpdate(Context ctx, AppWidgetManager awm, int[] ids) {
         updateAll(ctx);
+    }
+
+    public static void updateAllWidgets(Context ctx) {
+        updateAll(ctx);
+    }
+
+    private static Bitmap drawBg(String style) {
+        int w = 420, h = 160;
+        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        RectF r = new RectF(2f, 2f, w - 2f, h - 2f);
+        float rad = 34f;
+
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(2.5f);
+
+        if ("midnight".equals(style)) {
+            fill.setShader(new LinearGradient(0, 0, w, h,
+                Color.parseColor("#F20B152C"), Color.parseColor("#F214264C"), Shader.TileMode.CLAMP));
+            stroke.setColor(Color.parseColor("#4060A5FA"));
+        } else if ("nothing".equals(style)) {
+            fill.setColor(Color.parseColor("#F5000000"));
+            stroke.setColor(Color.parseColor("#D71921"));
+            stroke.setStrokeWidth(3.5f);
+        } else if ("light".equals(style)) {
+            fill.setColor(Color.parseColor("#F5F6F8FC"));
+            stroke.setColor(Color.parseColor("#1F0F172A"));
+        } else {
+            fill.setColor(Color.parseColor("#F2090A0F"));
+            stroke.setColor(Color.parseColor("#26FFFFFF"));
+        }
+
+        c.drawRoundRect(r, rad, rad, fill);
+        c.drawRoundRect(r, rad, rad, stroke);
+        return bmp;
     }
 
     public static void updateAll(Context ctx) {
@@ -28,22 +65,8 @@ public class BilimWidgetProvider extends AppWidgetProvider {
             String style = sp.getString("style", "oled");
             String accent = sp.getString("accent", "#3B82F6");
 
-            int bgRes = R.drawable.w_bg_oled;
-            int bgCol = Color.parseColor("#090A0F");
-            boolean light = false;
-
-            if ("midnight".equals(style)) {
-                bgRes = R.drawable.w_bg_midnight;
-                bgCol = Color.parseColor("#0B152C");
-            } else if ("nothing".equals(style)) {
-                bgRes = R.drawable.w_bg_nothing;
-                bgCol = Color.BLACK;
-                accent = "#D71921";
-            } else if ("light".equals(style)) {
-                bgRes = R.drawable.w_bg_light;
-                bgCol = Color.parseColor("#F6F8FC");
-                light = true;
-            }
+            boolean light = "light".equals(style);
+            if ("nothing".equals(style)) accent = "#D71921";
 
             int acCol;
             try { acCol = Color.parseColor(accent); } catch (Exception e) { acCol = Color.parseColor("#3B82F6"); }
@@ -56,9 +79,7 @@ public class BilimWidgetProvider extends AppWidgetProvider {
             PendingIntent pi = PendingIntent.getActivity(ctx, 0, it, fl);
 
             RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_bilimos);
-            try { rv.setInt(R.id.w_root, "setBackgroundResource", bgRes); }
-            catch (Exception e) { rv.setInt(R.id.w_root, "setBackgroundColor", bgCol); }
-
+            rv.setImageViewBitmap(R.id.w_bg, drawBg(style));
             rv.setTextViewText(R.id.w_badge, badge);
             rv.setTextColor(R.id.w_badge, acCol);
             rv.setTextViewText(R.id.w_main, main);
