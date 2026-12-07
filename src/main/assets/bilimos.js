@@ -1,13 +1,13 @@
 (function () {
     'use strict';
-    const VER = 'v8.0', TG = 'https://t.me/amirchekih';
+    const VER = 'v8.1', TG = 'https://t.me/amirchekih';
     const LS = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
     const SS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-    // 1. ПЕРЕХВАТ И ПАРСИНГ ДАННЫХ
-    if (!window.__bosH8) {
-        window.__bosH8 = true; window.__bosAuth = null; window.__bosAuto = null;
+    // 1. ВСЕЯДНЫЙ ПЕРЕХВАТ ДАННЫХ (ловит и абсолютные, и относительные /api/ запросы)
+    if (!window.__bosH81) {
+        window.__bosH81 = true; window.__bosAuth = null; window.__bosLog = [];
         window.__bosS = Object.assign({ sub: {}, mk: {}, meta: {}, tt: {}, dir: {}, urls: [] }, LS('bos_v8', LS('bos_v7', {})));
         if (!window.__bosS.meta) window.__bosS.meta = {};
         if (!window.__bosS.sub) window.__bosS.sub = window.__bosS.subjects || {};
@@ -48,20 +48,29 @@
                 SS('bos_v8', window.__bosS);
                 const gm = gM, gl = gL; gM = gL = false;
                 if (window.__bosData) window.__bosData(gm, gl);
-                if ((window.__bosAuto === 'm' && gm) || (window.__bosAuto === 'l' && gl)) {
+                const wm = sessionStorage.getItem('bos_web');
+                if ((wm === 'm' && gm) || (wm === 'l' && gl)) {
                     clearTimeout(rtT);
-                    rtT = setTimeout(() => { const md = window.__bosAuto; window.__bosAuto = null; if (window.__bosRet) window.__bosRet(md); }, 550);
+                    rtT = setTimeout(() => {
+                        sessionStorage.removeItem('bos_web');
+                        if (window.__bosRet) window.__bosRet(wm);
+                    }, 1100);
                 }
-            }, 120);
+            }, 130);
         };
 
         function ingest(u, res) {
             if (!res || typeof res !== 'object') return;
             const S = window.__bosS; let ch = false, m = false, l = false;
-            if ((u.includes('/diary') || u.includes('/schedule')) && !S.urls.includes(u)) { S.urls.push(u); if (S.urls.length > 25) S.urls.shift(); }
+            const shortU = String(u || '').replace(/^https?:\/\/[^/]+/, '').slice(0, 60);
+            if (shortU && !window.__bosLog.includes(shortU)) { window.__bosLog.unshift(shortU); if (window.__bosLog.length > 8) window.__bosLog.pop(); }
+            if ((u.includes('/diary') || u.includes('/schedule')) && u.startsWith('http') && !S.urls.includes(u)) { S.urls.push(u); if (S.urls.length > 25) S.urls.shift(); }
 
-            if (u.includes('/diary/quarter') && Array.isArray(res.data)) {
-                res.data.forEach(it => {
+            const data = res.data !== undefined ? res.data : res;
+
+            // A. Сетка предметов и СОР/СОЧ
+            if (u.includes('/diary/quarter') && Array.isArray(data)) {
+                data.forEach(it => {
                     if (!it?.subjectId) return;
                     const id = String(it.subjectId), nm = it.subjectName || S.sub[id]?.name || ('Предмет ' + id);
                     const sL = [], cL = [];
@@ -83,14 +92,18 @@
                     ch = true;
                 });
             }
-            if (u.includes('/subjects') && Array.isArray(res.data)) {
-                res.data.forEach(it => {
+
+            // B. Список предметов
+            if (u.includes('/subjects') && Array.isArray(data)) {
+                data.forEach(it => {
                     const id = String(it.subjectId || it.id || ''), nm = it.subjectName || it.name || '';
                     if (id && nm && !S.sub[id]) { S.sub[id] = { id, name: nm, pt: 'quarter', st: 'mark', sL: [], cL: [] }; ch = true; }
                 });
             }
-            if (u.includes('/diary/quarter') && res.data && !Array.isArray(res.data)) {
-                Object.entries(res.data).forEach(([k, r]) => {
+
+            // C. Оценки и посещаемость (словарь uuid -> объект)
+            if (u.includes('/diary/quarter') && data && !Array.isArray(data)) {
+                Object.entries(data).forEach(([k, r]) => {
                     if (!r || typeof r !== 'object') return;
                     const mt = S.meta[k] || {};
                     const dt = r.date || r.lessonDate || r.formattedScore?.date || r.sor?.date || r.soch?.date || mt.d || '';
@@ -98,41 +111,61 @@
                     r.__q = q; r.__dt = dt; S.mk[q + '_' + k] = r; ch = m = true;
                 });
             }
-            if (!u.includes('/diary/quarter') && !u.includes('/subjects')) {
-                const walk = (n, pD, i) => {
+
+            // D. Универсальный парсер расписания/дневника (любая вложенность)
+            if (!u.includes('/diary/quarter') && !u.includes('/subjects') && !u.includes('cdn-cgi')) {
+                const walk = (n, pD, pDow, i) => {
                     if (!n || typeof n !== 'object') return;
-                    if (Array.isArray(n)) return n.forEach((e, idx) => walk(e, pD, idx));
-                    const oD = n.date || n.lessonDate || n.dayDate || n.scheduleDate || '', cD = isD(oD) ? oD : pD;
-                    const nm = n.subjectName || (typeof n.subject === 'string' ? n.subject : n.subject?.name) || n.disciplineName;
-                    const dw = cD ? toDow(cD) : (Number(n.dayOfWeek || n.weekDay || n.dayNumber) || -1);
+                    if (Array.isArray(n)) return n.forEach((e, idx) => walk(e, pD, pDow, idx));
+                    const oD = n.date || n.lessonDate || n.lesson_date || n.dayDate || n.scheduleDate || '', cD = isD(oD) ? oD : pD;
+                    const oDw = Number(n.dayOfWeek || n.weekDay || n.day_of_week || n.dayNumber) || 0;
+                    const dw = cD ? toDow(cD) : (oDw >= 1 && oDw <= 6 ? oDw : pDow);
+                    const nm = n.subjectName || n.subject_name || (typeof n.subject === 'string' ? n.subject : n.subject?.name) || n.disciplineName || n.discipline?.name;
+
                     if (nm && dw >= 1 && dw <= 6) {
-                        const rS = n.timeStart || n.startTime || n.beginTime || '', num = Number(n.lessonNumber || n.number || n.order || (i + 1)) || 1;
+                        const rS = n.timeStart || n.startTime || n.start_time || n.beginTime || '', num = Number(n.lessonNumber || n.lesson_number || n.number || n.order || (i + 1)) || 1;
                         const st = String(rS).includes(':') ? String(rS).slice(0, 5) : (BELLS[num - 1] || addM('08:30', (num - 1) * 55));
-                        const rE = n.timeEnd || n.endTime || '', en = String(rE).includes(':') ? String(rE).slice(0, 5) : addM(st, 45);
-                        const id = String(n.subjectId || n.subject?.id || nm), key = st + '_' + id;
+                        const rE = n.timeEnd || n.endTime || n.end_time || '', en = String(rE).includes(':') ? String(rE).slice(0, 5) : addM(st, 45);
+                        const id = String(n.subjectId || n.subject_id || n.subject?.id || nm), key = st + '_' + id;
                         S.tt[dw] = S.tt[dw] || {};
-                        S.tt[dw][key] = { st, en, id, nm, rm: n.cabinet || n.room || n.classroom || S.tt[dw][key]?.rm || '' };
+                        S.tt[dw][key] = { st, en, id, nm, rm: n.cabinet || n.room || n.classroom || n.roomNumber || S.tt[dw][key]?.rm || '' };
                         const fs = (n.files || n.attachments || []).map(f => f?.url || f?.link ? { n: f.name || 'Файл', u: f.url || f.link } : null).filter(Boolean);
-                        S.dir[dw + '_' + st] = { t: n.topic || n.theme || S.dir[dw + '_' + st]?.t || '', hw: n.homework || n.homeTask || S.dir[dw + '_' + st]?.hw || '', fs: fs.length ? fs : (S.dir[dw + '_' + st]?.fs || []) };
+                        S.dir[dw + '_' + st] = { t: n.topic || n.theme || n.lessonTopic || S.dir[dw + '_' + st]?.t || '', hw: n.homework || n.homeTask || n.task || S.dir[dw + '_' + st]?.hw || '', fs: fs.length ? fs : (S.dir[dw + '_' + st]?.fs || []) };
                         ch = l = true;
                     }
-                    Object.entries(n).forEach(([k, v]) => { if (v && typeof v === 'object') walk(v, isD(k) ? k : cD, 0); });
+                    Object.entries(n).forEach(([k, v]) => {
+                        if (v && typeof v === 'object') walk(v, isD(k) ? k : cD, dw, 0);
+                    });
                 };
-                walk(res.data !== undefined ? res.data : res, '', 0);
+                walk(data, '', -1, 0);
             }
             if (ch) flush(m, l);
         }
 
+        const isAsset = u => /\.(js|css|png|jpg|jpeg|svg|woff2?|ico|webp|mp4)(\?|$)/i.test(String(u || ''));
         const oO = XMLHttpRequest.prototype.open, oH = XMLHttpRequest.prototype.setRequestHeader, oS = XMLHttpRequest.prototype.send;
         XMLHttpRequest.prototype.open = function (m, u) { this.__u = String(u || ''); return oO.apply(this, arguments); };
         XMLHttpRequest.prototype.setRequestHeader = function (k, v) { if (String(k).toLowerCase() === 'authorization' && v) window.__bosAuth = String(v); return oH.apply(this, arguments); };
-        XMLHttpRequest.prototype.send = function () { this.addEventListener('load', function () { if (this.__u?.includes('bilimclass.kz')) try { ingest(this.__u, JSON.parse(this.responseText)); } catch {} }); return oS.apply(this, arguments); };
+        XMLHttpRequest.prototype.send = function () {
+            this.addEventListener('load', function () {
+                if (this.__u && !isAsset(this.__u) && this.responseText && this.responseText[0] === '{' || this.responseText?.[0] === '[') {
+                    try { ingest(this.__u, JSON.parse(this.responseText)); } catch {}
+                }
+            });
+            return oS.apply(this, arguments);
+        };
         const oF = window.fetch;
-        window.fetch = function (i) { const u = typeof i === 'string' ? i : (i?.url || ''); return oF.apply(this, arguments).then(r => { if (u.includes('bilimclass.kz')) r.clone().json().then(j => ingest(u, j)).catch(() => {}); return r; }); };
+        window.fetch = function (i) {
+            const u = typeof i === 'string' ? i : (i?.url || '');
+            return oF.apply(this, arguments).then(r => {
+                if (u && !isAsset(u)) r.clone().json().then(j => ingest(u, j)).catch(() => {});
+                return r;
+            });
+        };
     }
 
-    if (window.__bosU8 || !document.body) return;
-    window.__bosU8 = true;
+    if (window.__bosU81 || !document.body) return;
+    window.__bosU81 = true;
     const vp = document.querySelector('meta[name="viewport"]') || document.head.appendChild(Object.assign(document.createElement('meta'), { name: 'viewport' }));
     vp.content = 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';
 
@@ -191,7 +224,7 @@
         tg: '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M21.2 4.3L2.9 11.4c-1.2.5-1.2 1.2-.2 1.5l4.7 1.5 10.9-6.9c.5-.3 1-.1.6.2L10 15.7l-.4 4.8c.5 0 .8-.2 1.1-.5l2.6-2.5 5.3 3.9c1 .5 1.7.3 1.9-.9l3.4-16c.3-1.4-.5-2-1.7-1.2z"/></svg>'
     };
 
-    // 3. СТИЛИ (Spatial Glass + Ambient Glow + 120 FPS)
+    // 3. СТИЛИ
     document.head.appendChild(Object.assign(document.createElement('style'), { textContent: `
         :root{--bg:#000;--s1:rgba(18,18,22,.92);--s2:rgba(28,28,34,.92);--s3:#2C2C36;--bd:rgba(255,255,255,.09);--tx:#F5F5F7;--mu:#8E8E93;--ac:#3B82F6;--as:rgba(59,130,246,.18);--gr:#10B981;--or:#F59E0B;--rd:#EF4444;--sp:cubic-bezier(.22,1,.36,1)}
         #bos-app{position:fixed;inset:0;background:var(--bg);background-size:cover;background-position:center;color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Google Sans",Roboto,sans-serif;z-index:2147483640;display:flex;flex-direction:column;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;transition:opacity .24s,transform .28s var(--sp);will-change:transform,opacity;overflow:hidden}
@@ -254,7 +287,19 @@
         .vf{text-align:center;font-size:11px;font-weight:700;color:var(--mu);opacity:.42;margin:22px 0 8px;cursor:pointer;letter-spacing:.03em}.vf:active{opacity:.9}
     ` }));
 
-    // 4. DOM КАРКАС
+    // 4. ДЕТЕКТОР 5-СЕКУНДНОЙ ПРОВЕРКИ НА БОТА / ЛОГИНА
+    const isBotCheck = () => {
+        const u = location.href.toLowerCase(), t = (document.title || '').toLowerCase();
+        const txt = (document.body?.innerText || '').trim();
+        if (u.includes('cdn-cgi') || u.includes('challenge')) return true;
+        if (/just a moment|checking your browser|ddos|attention required|подождите|проверка безопасности/.test(t)) return true;
+        if (document.querySelector('#challenge-running,#cf-challenge-running,#cf-wrapper,iframe[src*="challenges"],iframe[src*="turnstile"],iframe[src*="captcha"]')) return true;
+        if (txt.length > 0 && txt.length < 320 && /moment|checking|ddos|cloudflare|turnstile|captcha|verify|human|подожд|бот|проверк/i.test(txt)) return true;
+        return false;
+    };
+    const isAuthPage = () => location.href.includes('login') || location.href.includes('auth') || !!document.querySelector('input[type="password"]');
+
+    // 5. DOM КАРКАС
     const $ = id => document.getElementById(id);
     const isl = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'bos-isl', innerHTML: '<span class="id"></span><span id="it">BilimOS</span>' }));
     const fab = document.body.appendChild(Object.assign(document.createElement('button'), { id: 'bos-fab', innerHTML: '<span id="fi">Ждём данные...</span><span>← В BilimOS</span>' }));
@@ -273,7 +318,6 @@
     const clSh = () => { fx('tap', 'tick'); shBg.classList.remove('on'); };
     const openTg = () => { fx('ok', 'tap'); window.BilimNative?.openExt ? window.BilimNative.openExt(TG) : window.open(TG, '_blank'); };
     const lock = v => { document.documentElement.style.overflow = document.body.style.overflow = v ? 'hidden' : ''; };
-    lock(true);
 
     function applyStyle() {
         const b = BGS[CFG.bg] || BGS.oled, r = document.documentElement.style, a = CFG.ac || '#3B82F6';
@@ -287,7 +331,33 @@
     }
     applyStyle();
 
-    // 5. НАВИГАЦИЯ, СВАЙПЫ, ПОДГРУЗКА
+    // Стартовое состояние: если идёт проверка на бота, логин или режим загрузки с сайта — не перекрываем экран!
+    const updFab = () => {
+        const S = window.__bosS, m = Object.keys(S.mk || {}).length, l = [1, 2, 3, 4, 5, 6].reduce((a, d) => a + Object.keys(S.tt?.[d] || {}).length, 0);
+        if (!$('fi')) return;
+        if (isBotCheck()) $('fi').textContent = '⏳ Проверка на бота (~5 сек)...';
+        else if (isAuthPage()) $('fi').textContent = 'Войди в аккаунт BilimClass';
+        else $('fi').textContent = `Оценок: ${m} • Уроков: ${l}`;
+    };
+    const showWebOverlay = (keep) => { app.classList.add('min'); fab.classList.add('on'); lock(false); updFab(); if (keep) sessionStorage.setItem('bos_web', keep); };
+    const openApp = () => { fx('ok', 'ok'); sessionStorage.removeItem('bos_web'); app.classList.remove('min'); fab.classList.remove('on'); lock(true); render(); };
+
+    if (sessionStorage.getItem('bos_web') || isBotCheck() || isAuthPage()) {
+        showWebOverlay(sessionStorage.getItem('bos_web'));
+    } else {
+        lock(true);
+    }
+
+    setInterval(() => {
+        if (isBotCheck() || isAuthPage()) {
+            if (!app.classList.contains('min')) showWebOverlay(sessionStorage.getItem('bos_web') || '');
+            updFab();
+        } else if (app.classList.contains('min')) {
+            updFab();
+        }
+    }, 800);
+
+    // 6. НАВИГАЦИЯ И СВАЙПЫ
     const kz = () => new Date(Date.now() + 18e6), tKey = () => kz().toISOString().slice(0, 10);
     const t2m = s => { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
     const DAYS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'], TABS = ['home', 'sched', 'grades', 'pet'], TT = { home: 'Обзор', sched: 'Уроки', grades: 'Оценки', pet: 'Питомец' };
@@ -324,16 +394,14 @@
         lt = Date.now();
     };
 
-    const updFab = () => {
-        const S = window.__bosS, m = Object.keys(S.mk || {}).length, l = [1, 2, 3, 4, 5, 6].reduce((a, d) => a + Object.keys(S.tt?.[d] || {}).length, 0);
-        if ($('fi')) $('fi').textContent = `Оценок: ${m} • Уроков: ${l}`;
+    const openWeb = (u, md) => {
+        fx('tap', 'tap'); clSh();
+        showWebOverlay(md || 'w');
+        if (u) { window.BilimNative?.loadUrl ? window.BilimNative.loadUrl(u) : (location.href = u); }
     };
-    const openWeb = (u, md) => { fx('tap', 'tap'); clSh(); window.__bosAuto = md || null; app.classList.add('min'); fab.classList.add('on'); lock(false); updFab(); if (u) { window.BilimNative?.loadUrl ? window.BilimNative.loadUrl(u) : (location.href = u); } };
-    const openApp = () => { fx('ok', 'ok'); window.__bosAuto = null; app.classList.remove('min'); fab.classList.remove('on'); lock(true); render(); };
     window.__bosRet = md => { openApp(); toast(md === 'l' ? 'Расписание загружено!' : 'Оценки загружены!'); };
     fab.onclick = openApp;
     window.__bosBack = () => { if (shBg.classList.contains('on')) { clSh(); return true; } if (app.classList.contains('min')) return false; if (tab !== 'home') { goTab('home'); return true; } return false; };
-    setInterval(() => { if ((location.href.includes('login') || location.href.includes('auth') || document.querySelector('input[type="password"]')) && !app.classList.contains('min')) { app.classList.add('min'); fab.classList.add('on'); lock(false); } }, 1200);
 
     $('bs').onclick = function () {
         fx('tap', 'tap'); this.classList.add('sp');
@@ -344,7 +412,7 @@
         } else { setTimeout(() => this.classList.remove('sp'), 500); openWeb(base() + '/summary-estimates?type=current', 'm'); }
     };
 
-    // 6. ДАННЫЕ: ОЦЕНКИ, ПОСЕЩАЕМОСТЬ, КАНИКУЛЫ, ВИДЖЕТ
+    // 7. ДАННЫЕ: ОЦЕНКИ, ПОСЕЩАЕМОСТЬ, КАНИКУЛЫ, ВИДЖЕТ
     function calcRaw(qS) {
         const S = window.__bosS, mp = {};
         Object.values(S.sub || {}).forEach(s => mp[s.id] = { ...s, fo: [], sor: [], soch: [] });
@@ -421,7 +489,7 @@
         return { d, l: q.l, pc: Math.max(0, Math.min(100, Math.round((now - q.s) / Math.max(1, q.e - q.s) * 100))) };
     };
 
-    // 7. ПИТОМЕЦ
+    // 8. ПИТОМЕЦ
     const getPet = () => Object.assign({ n: 'Пиксель', xp: 0, lv: 1, h: 80, c: 25, cb: 0, g: 'auto', bs: 0, lt: Date.now(), tr: { k: 1, b: 0, s: 0 }, cl: [], st: { d: 1, l: tKey() } }, LS('bos_pet8', {}));
     const svPet = p => SS('bos_pet8', p);
     function dog(m, lv, g, sz = 78) {
@@ -452,7 +520,7 @@
         return p;
     }
 
-    // 8. ШТОРКА ПРЕДМЕТА И НАСТРОЙКИ
+    // 9. ШТОРКА ПРЕДМЕТА И НАСТРОЙКИ
     function openSubj(s) {
         hap('tap');
         let fo = s.fo.map(x => ({ ...x })), sr = s.sG, sM = s.sM || s.sS.reduce((a, b) => a + b.max, 0) || 15, hS = s.sM > 0;
@@ -502,7 +570,8 @@
             <div class="cd" style="padding:2px 14px">${sw('sgl', 'Стиль стекла', 'Блюр под карточками', CFG.gl)}${sw('ssn', 'Крутые звуки', 'Отклик на нажатия и награды', CFG.snd)}${sw('shp', 'Вибрация', 'Системный вибромотор', CFG.hap)}${sw('snt', 'Таймер в шторке', 'Обратный отсчёт урока', CFG.ntf)}${sw('swk', 'Не гасить экран', 'На уроках', CFG.wk)}</div>
             <button class="bt" id="spin" style="margin-bottom:10px">Добавить виджет на рабочий стол</button>
             <div class="cd"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px"><button class="b2" id="bke">Код бэкапа</button><button class="b2" id="bki">Восстановить</button></div><textarea class="ip" id="bkt" rows="2" placeholder="Код бэкапа (питомец + ДЗ)..."></textarea></div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="b2" id="swb">Открыть сайт</button><button class="b2" id="scl" style="color:var(--rd)">Сбросить кэш</button></div>`);
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px"><button class="b2" id="swb">Открыть сайт</button><button class="b2" id="scl" style="color:var(--rd)">Сбросить кэш</button></div>
+            <div style="font-size:10px;color:var(--mu);opacity:.7;word-break:break-all">Лог API: ${esc((window.__bosLog || []).join(' | ') || 'пока нет запросов')}</div>`);
         $('sx').onclick = clSh; $('stg').onclick = openTg;
         $('spin').onclick = () => { fx('ok', 'ok'); window.BilimNative?.pinWidget ? window.BilimNative.pinWidget() : toast('Зажми экран → Виджеты'); };
         $('sh').querySelectorAll('[data-bg]').forEach(e => e.onclick = () => { CFG.bg = e.dataset.bg; CFG.img = ''; svCfg(); applyStyle(); fx('ok', 'tap'); openSet(); });
@@ -518,12 +587,12 @@
         bS('sgl', () => CFG.gl = !CFG.gl, () => CFG.gl); bS('ssn', () => CFG.snd = !CFG.snd, () => CFG.snd); bS('shp', () => CFG.hap = !CFG.hap, () => CFG.hap); bS('snt', () => CFG.ntf = !CFG.ntf, () => CFG.ntf); bS('swk', () => CFG.wk = !CFG.wk, () => CFG.wk);
         $('bke').onclick = () => { const c = btoa(unescape(encodeURIComponent(JSON.stringify({ p: getPet(), h: LS('bos_hw8', []) })))); $('bkt').value = c; $('bkt').select(); try { navigator.clipboard.writeText(c); } catch {} fx('ok', 'ok'); toast('Код скопирован'); };
         $('bki').onclick = () => { try { const d = JSON.parse(decodeURIComponent(escape(atob($('bkt').value.trim())))); if (d.p) svPet(d.p); if (d.h) SS('bos_hw8', d.h); fx('coin', 'ok'); cf(); clSh(); render(); toast('Восстановлено!'); } catch { fx('err', 'heavy'); toast('Неверный код'); } };
-        $('swb').onclick = () => openWeb(null, null);
+        $('swb').onclick = () => openWeb(null, 'w');
         $('scl').onclick = () => { fx('err', 'heavy'); localStorage.removeItem('bos_v8'); localStorage.removeItem('bos_v7'); window.__bosS = { sub: {}, mk: {}, meta: {}, tt: {}, dir: {}, urls: [] }; clSh(); render(); toast('Кэш очищен'); };
     }
     $('bc').onclick = openSet;
 
-    // 9. РЕНДЕР 4 ВКЛАДОК
+    // 10. РЕНДЕР 4 ВКЛАДОК
     function render() {
         document.querySelectorAll('#qb button').forEach(b => b.classList.toggle('on', b.dataset.q === sQ));
         const data = getGrades(sQ), pet = syncPet(), { list, att, all } = data, grd = list.filter(s => s.pct != null);
@@ -540,7 +609,7 @@
                 : `<div class="cd tp" id="hll" style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:13px;font-weight:800">Расписание не загружено</div><div style="font-size:11px;color:var(--mu)">Нажми — заберём из дневника</div></div><span class="tg" style="color:var(--ac)">Загрузить →</span></div>`;
             const bm = grd.map(s => { const x = s.pct < 64.5 ? { g: 4, d: 64.5 - s.pct } : s.pct < 84.5 ? { g: 5, d: 84.5 - s.pct } : null; return x && x.d <= 8 ? { s, ...x } : null; }).filter(Boolean).sort((a, b) => a.d - b.d)[0];
 
-            $('p-home').innerHTML = `${noM ? `<div class="cd" style="background:var(--as);border-color:var(--ac)"><div style="font-size:14px;font-weight:900;margin-bottom:4px">Быстрая загрузка оценок</div><div style="font-size:12px;margin-bottom:9px">Откроется сайт — нажми «Барлық бағаларды көрсету», BilimOS сам вернётся назад.</div><button class="bt" id="hgm">Загрузить оценки</button></div>` : ''}
+            $('p-home').innerHTML = `${noM ? `<div class="cd" style="background:var(--as);border-color:var(--ac)"><div style="font-size:14px;font-weight:900;margin-bottom:4px">Быстрая загрузка оценок</div><div style="font-size:12px;margin-bottom:9px">Пройди 5-сек проверку на сайте и нажми «Барлық бағаларды көрсету» — BilimOS сам вернётся назад.</div><button class="bt" id="hgm">Загрузить оценки</button></div>` : ''}
                 <div class="hr"><div style="display:flex;justify-content:space-between;align-items:flex-start"><div><div style="font-size:11px;font-weight:800;color:var(--ac)">${sQ === 'all' ? 'ГОДОВОЙ РЕЙТИНГ' : sQ + '-Я ЧЕТВЕРТЬ'}</div><div style="font-size:38px;font-weight:900;letter-spacing:-.04em;line-height:1.05;margin:4px 0">${avg}</div><div style="font-size:12px;color:var(--mu);font-weight:600">GPA <b style="color:var(--tx)">${gpa}</b> • <b style="color:var(--gr)">${c5} пят.</b> • <b style="color:var(--ac)">${c4} чет.</b></div></div><button class="b2" id="hrp" style="padding:8px 11px;font-size:11px">Табель ↗</button></div>
                 <div class="db"><i style="width:${c5 / Math.max(1, grd.length) * 100}%;background:var(--gr)"></i><i style="width:${c4 / Math.max(1, grd.length) * 100}%;background:var(--ac)"></i><i style="width:${c3 / Math.max(1, grd.length) * 100}%;background:var(--or)"></i></div>
                 <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mu)"><span>До ${hol.l} каникул: <b style="color:var(--tx)">${hol.d} уч. дн.</b></span><span>${hol.pc}%</span></div></div>
@@ -568,7 +637,7 @@
             const dL = lsOf(sD), dir = window.__bosS.dir || {}, hw = LS('bos_hw8', []), has = [1, 2, 3, 4, 5, 6].some(d => lsOf(d).length);
             const bd = sM === 'wk' ? `<div class="wg">${[1, 2, 3, 4, 5, 6].map(d => { const l = lsOf(d); return `<div class="cd tp" data-wd="${d}" style="padding:11px"><div style="font-size:12px;font-weight:800;color:var(--ac);margin-bottom:5px">${DAYS[d]} (${l.length})</div>${l.slice(0, 7).map((x, i) => `<div style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${i + 1}. ${esc(x.nm)}</div>`).join('') || '<div style="font-size:11px;color:var(--mu)">Пусто</div>'}</div>`; }).join('')}</div>`
                 : `<div class="sg">${[1, 2, 3, 4, 5, 6].map(d => `<button class="${sD == d ? 'on' : ''}" data-d="${d}">${DAYS[d]}</button>`).join('')}</div>` +
-                (dL.map((l, i) => { const inf = dir[sD + '_' + l.st] || {}; return `<div class="cd tp" data-li="${i}" style="padding:12px 14px;display:flex;align-items:center;gap:12px;border-left:4px solid ${sCol(l.nm)}"><div style="width:42px;text-align:center;flex-shrink:0"><div style="font-size:13px;font-weight:800">${l.st}</div><div style="font-size:10px;color:var(--mu)">${l.en}</div></div><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${i + 1}. ${esc(l.nm)}</div><div style="font-size:11px;color:var(--mu)">${l.rm ? 'Каб. ' + esc(l.rm) : '45 мин'}${inf.hw ? ' • Есть ДЗ' : ''}${inf.fs?.length ? ' • 📎 ' + inf.fs.length : ''}</div></div></div>`; }).join('') || `<div class="cd" style="text-align:center;padding:18px 14px"><div style="font-size:13px;font-weight:800;margin-bottom:4px">На ${DAYS[+sD]} уроков нет</div><div style="font-size:11px;color:var(--mu);margin-bottom:10px">Подгрузи из дневника в 1 клик или добавь через «+ Урок»</div><button class="bt" id="sca">Загрузить расписание</button></div>`);
+                (dL.map((l, i) => { const inf = dir[sD + '_' + l.st] || {}; return `<div class="cd tp" data-li="${i}" style="padding:12px 14px;display:flex;align-items:center;gap:12px;border-left:4px solid ${sCol(l.nm)}"><div style="width:42px;text-align:center;flex-shrink:0"><div style="font-size:13px;font-weight:800">${l.st}</div><div style="font-size:10px;color:var(--mu)">${l.en}</div></div><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${i + 1}. ${esc(l.nm)}</div><div style="font-size:11px;color:var(--mu)">${l.rm ? 'Каб. ' + esc(l.rm) : '45 мин'}${inf.hw ? ' • Есть ДЗ' : ''}${inf.fs?.length ? ' • 📎 ' + inf.fs.length : ''}</div></div></div>`; }).join('') || `<div class="cd" style="text-align:center;padding:18px 14px"><div style="font-size:13px;font-weight:800;margin-bottom:4px">На ${DAYS[+sD]} уроков нет</div><div style="font-size:11px;color:var(--mu);margin-bottom:10px">Открой дневник на сайте (подожди проверку) или добавь вручную кнопкой «+ Урок»</div><button class="bt" id="sca">Загрузить расписание</button></div>`);
 
             $('p-sched').innerHTML = `<div style="display:flex;gap:7px;margin-bottom:10px"><div class="sg" style="flex:1;margin:0"><button class="${sM === 'day' ? 'on' : ''}" id="smd">День</button><button class="${sM === 'wk' ? 'on' : ''}" id="smw">Неделя</button></div><button class="b2" id="sad" style="color:var(--ac)">+ Урок</button>${has ? `<button class="b2" id="sre">↻</button>` : ''}</div>${bd}
                 <div class="sl"><span>Мои заметки ДЗ</span></div><div class="cd"><div style="display:flex;gap:7px;margin-bottom:9px"><input class="ip" id="hwi" placeholder="Записать домашку..."><button class="bt" id="hwa" style="width:44px;padding:0;display:flex;align-items:center;justify-content:center">${IC.pl}</button></div>
