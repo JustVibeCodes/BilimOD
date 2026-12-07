@@ -1,22 +1,38 @@
-name: Build APK
-on: [push, workflow_dispatch]
+name: Build BilimOS APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.5'
+          distribution: 'temurin'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Deterministic Debug Keystore
+        run: |
+          mkdir -p ~/.android
+          rm -f ~/.android/debug.keystore
+          keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -startdate "2025/01/01 00:00:00" -dname "CN=BilimOS,O=Amirchekih,C=KZ"
+
       - name: Build Debug APK
-        run: gradle assembleDebug
+        run: |
+          chmod +x gradlew || gradle wrapper
+          ./gradlew assembleDebug
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: BilimClass-Pro-Mod
-          path: build/outputs/apk/debug/*.apk
+          name: BilimOS-v15
+          path: app/build/outputs/apk/debug/*.apk
