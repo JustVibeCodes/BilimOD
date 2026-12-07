@@ -5,13 +5,16 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -30,8 +33,16 @@ jobs:
           else
             gradle assembleDebug
           fi
+          find . -path "*/outputs/apk/debug/*.apk" -exec cp {} BilimOS-v18.apk \;
 
       - uses: actions/upload-artifact@v4
         with:
           name: BilimOS-APK
-          path: "**/build/outputs/apk/debug/*.apk"
+          path: BilimOS-v18.apk
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v18.0
+          name: BilimOS v18.0
+          files: BilimOS-v18.apk
