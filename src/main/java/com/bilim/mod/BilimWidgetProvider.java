@@ -10,10 +10,10 @@ import android.widget.RemoteViews;
 
 public class BilimWidgetProvider extends AppWidgetProvider {
     @Override public void onUpdate(Context ctx, AppWidgetManager awm, int[] ids) {
-        updateAllWidgets(ctx);
+        updateAll(ctx);
     }
 
-    public static void updateAllWidgets(Context ctx) {
+    public static void updateAll(Context ctx) {
         try {
             AppWidgetManager awm = AppWidgetManager.getInstance(ctx);
             int[] ids = awm.getAppWidgetIds(new ComponentName(ctx, BilimWidgetProvider.class));
@@ -29,19 +29,19 @@ public class BilimWidgetProvider extends AppWidgetProvider {
             String accent = sp.getString("accent", "#3B82F6");
 
             int bgRes = R.drawable.w_bg_oled;
-            int bgFallback = Color.parseColor("#090A0F");
+            int bgCol = Color.parseColor("#090A0F");
             boolean light = false;
 
             if ("midnight".equals(style)) {
                 bgRes = R.drawable.w_bg_midnight;
-                bgFallback = Color.parseColor("#0B152C");
+                bgCol = Color.parseColor("#0B152C");
             } else if ("nothing".equals(style)) {
                 bgRes = R.drawable.w_bg_nothing;
-                bgFallback = Color.BLACK;
+                bgCol = Color.BLACK;
                 accent = "#D71921";
             } else if ("light".equals(style)) {
                 bgRes = R.drawable.w_bg_light;
-                bgFallback = Color.parseColor("#F6F8FC");
+                bgCol = Color.parseColor("#F6F8FC");
                 light = true;
             }
 
@@ -57,7 +57,7 @@ public class BilimWidgetProvider extends AppWidgetProvider {
 
             RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_bilimos);
             try { rv.setInt(R.id.w_root, "setBackgroundResource", bgRes); }
-            catch (Exception e) { rv.setInt(R.id.w_root, "setBackgroundColor", bgFallback); }
+            catch (Exception e) { rv.setInt(R.id.w_root, "setBackgroundColor", bgCol); }
 
             rv.setTextViewText(R.id.w_badge, badge);
             rv.setTextColor(R.id.w_badge, acCol);
