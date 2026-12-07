@@ -1,6 +1,6 @@
 (function () {
     'use strict';
-    const VER = 'v17.0';
+    const VER = 'v18.0';
     const LS = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
     const SS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -30,9 +30,10 @@
         if (!s) return '';
         if (typeof s === 'number') return new Date(s + 18e6).toISOString().slice(0, 10);
         const x = String(s).trim();
-        const m = x.match(/^(\d{2})\.(\d{2})\.(\d{4})/);
-        if (m) return `${m[3]}-${m[2]}-${m[1]}`;
-        if (/^\d{4}-\d{2}-\d{2}$/.test(x)) return x;
+        const dm = x.match(/^(\d{2})\.(\d{2})\.(\d{4})/);
+        if (dm) return `${dm[3]}-${dm[2]}-${dm[1]}`;
+        const ym = x.match(/^(\d{4}-\d{2}-\d{2})(?:$|[T\s](?!.*Z))/);
+        if (ym) return ym[1];
         const d = new Date(x);
         return isNaN(d) ? '' : new Date(d.getTime() + 18e6).toISOString().slice(0, 10);
     };
@@ -59,16 +60,17 @@
     };
     const isDateKey = s => /^(\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}\.\d{4})/.test(String(s || '').trim());
     const qOf = (ds, u = '') => {
+        const q = String(u).match(/[?&](?:quarter|quarterNumber|period)=([1-4])/i);
+        if (q) return +q[1];
         const kd = kzDate(ds);
         if (kd) {
             const [, m, d] = kd.split('-').map(Number);
-            if (m === 9 || (m === 10 && d <= 25)) return 1;
-            if ((m === 10 && d >= 26) || m === 11 || m === 12) return 2;
-            if (m === 1 || m === 2 || (m === 3 && d <= 20)) return 3;
-            if ((m === 3 && d >= 21) || m === 4 || m === 5) return 4;
+            if (m === 9 || m === 10) return 1;
+            if (m === 11 || m === 12) return 2;
+            if (m === 1 || m === 2 || (m === 3 && d <= 24)) return 3;
+            if ((m === 3 && d >= 25) || m === 4 || m === 5 || m === 6) return 4;
         }
-        const q = String(u).match(/[?&](?:quarter|quarterNumber|period)=([1-4])/i);
-        return q ? +q[1] : 0;
+        return 0;
     };
     const curQNow = () => qOf(new Date().toISOString()) || 2;
     const workKind = sc => {
@@ -87,35 +89,70 @@
             || n.disciplineName || '';
     };
 
-    if (!window.__bosH17) {
-        window.__bosH17 = true;
+    const getPet = () => {
+        const base = { n: 'Пиксель', xp: 0, lv: 1, h: 80, c: 25, g: 'auto', owned: [], daily: '', lastT: Date.now(), tr: { k: 1, b: 0, s: 0 }, seen: [] };
+        const p = Object.assign(base, LS('bos_pet18', LS('bos_pet9', {})));
+        if (!Array.isArray(p.owned)) p.owned = [];
+        if (!Array.isArray(p.seen)) p.seen = [];
+        if (!p.tr) p.tr = { k: 1, b: 0, s: 0 };
+        const hrs = Math.floor((Date.now() - (p.lastT || Date.now())) / 36e5);
+        if (hrs > 0) {
+            p.h = Math.max(15, p.h - hrs * 2);
+            p.lastT = Date.now();
+            SS('bos_pet18', p);
+        }
+        return p;
+    };
+
+    const rewardPet = (k, r) => {
+        const p = getPet();
+        if (p.seen.includes(k)) return 0;
+        let gained = 0;
+        if (r.formattedScore && +r.formattedScore.mark >= (+(r.formattedScore.markMax || 10))) {
+            p.tr.k++; p.c += 10; gained += 10;
+        }
+        if (r.sor && r.sor.mark != null && (+r.sor.mark / Math.max(1, +(r.sor.markMax || 10))) >= 0.85) {
+            p.tr.b++; p.c += 25; gained += 25;
+        }
+        if (r.soch && r.soch.mark != null && (+r.soch.mark / Math.max(1, +(r.soch.markMax || 20))) >= 0.85) {
+            p.tr.s++; p.c += 50; gained += 50;
+        }
+        p.seen.push(k);
+        if (p.seen.length > 400) p.seen.shift();
+        SS('bos_pet18', p);
+        return gained;
+    };
+
+    if (!window.__bosH18) {
+        window.__bosH18 = true;
         window.__bosAuth = null;
-        window.__bosS = Object.assign({ sub: {}, mk: {}, meta: {}, tt: {}, dir: {}, urls: [] }, LS('bos_v17', LS('bos_v16', LS('bos_v13', {}))));
+        window.__bosS = Object.assign({ sub: {}, mk: {}, meta: {}, tt: {}, dir: {}, urls: [] }, LS('bos_v18', LS('bos_v17', LS('bos_v16', {}))));
         ['sub', 'mk', 'meta', 'tt', 'dir'].forEach(k => { if (!window.__bosS[k]) window.__bosS[k] = {}; });
 
-        let svT = null, rtT = null, gM = false, gL = 0;
-        const flush = (m, lCnt) => {
+        let svT = null, rtT = null, gM = false, gL = 0, gCoins = 0;
+        const flush = (m, lCnt, coins) => {
             if (m) gM = true;
             gL += lCnt;
+            gCoins += coins;
             clearTimeout(svT);
             svT = setTimeout(() => {
-                SS('bos_v17', window.__bosS);
-                const gm = gM, gl = gL;
-                gM = false; gL = 0;
-                window.__bosData?.(gm, gl > 0);
+                SS('bos_v18', window.__bosS);
+                const gm = gM, gl = gL, gc = gCoins;
+                gM = false; gL = 0; gCoins = 0;
+                window.__bosData?.(gm, gl > 0, gc);
                 const wm = sessionStorage.getItem('bos_web');
                 if ((wm === 'm' && gm) || (wm === 'l' && gl >= 2)) {
                     clearTimeout(rtT);
-                    rtT = setTimeout(() => { sessionStorage.removeItem('bos_web'); window.__bosRet?.(wm); }, 1200);
+                    rtT = setTimeout(() => { sessionStorage.removeItem('bos_web'); window.__bosRet?.(wm); }, 1100);
                 }
             }, 120);
         };
 
         function ingest(u, res) {
             if (!res || typeof res !== 'object') return;
-            const S = window.__bosS, cfg = LS('bos_cfg17', LS('bos_cfg16', { shift: '', dur: 45 }));
+            const S = window.__bosS, cfg = LS('bos_cfg18', LS('bos_cfg17', { shift: '', dur: 45 }));
             const bells = (SHIFTS[cfg.shift] || SHIFTS.s2_1400).t, dur = cfg.dur || 45;
-            let ch = false, m = false, lCnt = 0;
+            let ch = false, m = false, lCnt = 0, coins = 0;
 
             if ((u.includes('/diary') || u.includes('/schedule')) && u.startsWith('http') && !S.urls.includes(u)) {
                 S.urls.push(u);
@@ -144,7 +181,10 @@
             if (u.includes('/subjects') && Array.isArray(data)) {
                 data.forEach(it => {
                     const id = String(it.subjectId || it.id || ''), nm = pickName(it) || it.name || '';
-                    if (id && nm && !S.sub[id]) { S.sub[id] = { id, name: nm, pt: 'quarter', st: 'mark', sL: [], cL: [] }; ch = true; }
+                    if (id && nm) {
+                        S.sub[id] = Object.assign({ id, pt: 'quarter', st: 'mark', sL: [], cL: [] }, S.sub[id] || {}, { name: nm });
+                        ch = true;
+                    }
                 });
             }
             if (u.includes('/diary/quarter') && data && !Array.isArray(data)) {
@@ -153,6 +193,7 @@
                     const mt = S.meta[k] || {}, dt = r.date || r.lessonDate || r.formattedScore?.date || r.sor?.date || r.soch?.date || mt.d || '';
                     r.__q = qOf(dt, u) || mt.q || urlQ || S.mk[k]?.__q || 0;
                     r.__dt = dt || S.mk[k]?.__dt || '';
+                    if (!S.mk[k]) coins += rewardPet(k, r);
                     S.mk[k] = r;
                     ch = m = true;
                 });
@@ -193,7 +234,7 @@
                     ch = true;
                 });
             }
-            if (ch) flush(m, lCnt);
+            if (ch) flush(m, lCnt, coins);
         }
 
         const isA = u => /\.(js|css|png|jpg|jpeg|svg|woff2?|ico|webp|mp4)(\?|$)/i.test(String(u || ''));
@@ -209,8 +250,15 @@
             return oS.apply(this, arguments);
         };
         const oF = window.fetch;
-        window.fetch = function (i) {
+        window.fetch = function (i, init) {
             const u = typeof i === 'string' ? i : (i?.url || '');
+            try {
+                const hd = init?.headers || (typeof i !== 'string' ? i?.headers : null);
+                if (hd) {
+                    const au = typeof hd.get === 'function' ? (hd.get('Authorization') || hd.get('authorization')) : (hd.Authorization || hd.authorization);
+                    if (au) window.__bosAuth = String(au);
+                }
+            } catch {}
             return oF.apply(this, arguments).then(r => {
                 if (u && !isA(u)) r.clone().json().then(j => ingest(u, j)).catch(() => {});
                 return r;
@@ -230,8 +278,8 @@
         const root = host.attachShadow({ mode: 'open' });
         const $ = id => root.getElementById(id);
 
-        const CFG = Object.assign({ bg: 'oled', ac: '#3B82F6', shift: '', dur: 45, wStyle: 'oled', wAvg: true, snd: true, hap: true }, LS('bos_cfg17', LS('bos_cfg16', {})));
-        const svCfg = () => SS('bos_cfg17', CFG);
+        const CFG = Object.assign({ bg: 'oled', ac: '#3B82F6', shift: '', dur: 45, wStyle: 'oled', wAvg: true, snd: true, hap: true, notif: true }, LS('bos_cfg18', LS('bos_cfg17', {})));
+        const svCfg = () => SS('bos_cfg18', CFG);
         let bgData = '';
 
         const BGS = {
@@ -240,12 +288,32 @@
             emr:  { n: 'Изумруд',l: 0, st: '#05110D', c: '#05110D', s1: '#0E221B', s2: '#173329', s3: '#244E3F', bd: 'rgba(110,231,183,.16)', tx: '#ECFDF5', mu: '#6EE7B7' },
             lgt:  { n: 'Светлый',l: 1, st: '#F1F5F9', c: '#F1F5F9', s1: '#FFFFFF', s2: '#E2E8F0', s3: '#CBD5E1', bd: 'rgba(15,23,42,.10)', tx: '#0F172A', mu: '#475569' }
         };
+        const WSTYLES = { oled: 'OLED', midnight: 'Синий', emerald: 'Изумруд', nothing: 'Nothing', light: 'Светлый' };
         const ACS = ['#3B82F6', '#8B5CF6', '#10B981', '#D71921', '#F59E0B', '#EC4899'];
         const PAL = ['#3B82F6', '#8B5CF6', '#10B981', '#F59E0B', '#EC4899', '#06B6D4'];
         const sCol = nm => { let h = 0; for (let i = 0; i < String(nm).length; i++) h = (h * 31 + nm.charCodeAt(i)) | 0; return PAL[Math.abs(h) % PAL.length]; };
         const rgba = (hx, a) => { const h = hx.replace('#', ''), n = parseInt(h, 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
 
-        const hap = k => { if (CFG.hap && window.BilimNative?.haptic) window.BilimNative.haptic(k || 'tick'); };
+        let actx = null;
+        const playSnd = type => {
+            if (!CFG.snd) return;
+            try {
+                actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+                const o = actx.createOscillator(), g = actx.createGain();
+                o.connect(g); g.connect(actx.destination);
+                const now = actx.currentTime;
+                o.type = type === 'coin' ? 'triangle' : 'sine';
+                o.frequency.setValueAtTime(type === 'coin' ? 880 : type === 'ok' ? 520 : 380, now);
+                if (type === 'coin') o.frequency.exponentialRampToValueAtTime(1320, now + 0.08);
+                g.gain.setValueAtTime(0.04, now);
+                g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                o.start(now); o.stop(now + 0.09);
+            } catch {}
+        };
+        const hap = k => {
+            if (CFG.hap && window.BilimNative?.haptic) window.BilimNative.haptic(k || 'tick');
+            if (k === 'ok') playSnd('ok');
+        };
 
         root.innerHTML = `<style id="bos-vars"></style><style>
             *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Google Sans",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
@@ -267,7 +335,7 @@
             .pg{display:none}.pg.on{display:block}
             .cd{background:var(--s1);border:1px solid var(--bd);color:var(--tx);border-radius:20px;padding:14px 15px;margin:0 0 10px}
             .hr{background:linear-gradient(145deg,var(--s1),var(--s2));border:1px solid var(--bd);color:var(--tx);border-radius:24px;padding:16px;margin:0 0 10px}
-            .sl{font-size:11.5px;font-weight:800;text-transform:uppercase;color:var(--mu);margin:14px 4px 7px}
+            .sl{font-size:11.5px;font-weight:800;text-transform:uppercase;color:var(--mu);margin:14px 4px 7px;display:flex;justify-content:space-between}
             .sg{background:var(--s2);border-radius:14px;padding:3px;display:flex;gap:2px;margin:0 0 10px}
             .sg button{flex:1;background:0;border:0;color:var(--mu);padding:8px 2px;border-radius:11px;font:700 12px inherit}
             .sg button.on{background:var(--s1);color:var(--tx)}
@@ -286,6 +354,8 @@
             .ip{width:100%;background:var(--s2);border:1px solid var(--bd);color:var(--tx);padding:11px 12px;border-radius:13px;font:600 13px inherit;outline:0}
             .sw{width:46px;height:26px;border-radius:99px;background:var(--s3);position:relative;flex-shrink:0}.sw.on{background:var(--gr)}
             .sw:after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .18s}.sw.on:after{transform:translateX(20px)}
+            .pet-box{width:110px;height:110px;margin:6px auto 10px;border-radius:28px;background:var(--as);display:flex;align-items:center;justify-content:center;position:relative;font-size:56px}
+            .pet-hat{position:absolute;top:-8px;font-size:30px}
         </style>
         <div id="isl"><span class="id"></span><span id="it">BilimOS ${VER}</span></div>
         <button id="fab"><span id="fi">Ждём данные...</span><span>← В BilimOS</span></button>
@@ -307,7 +377,7 @@
         shBg.onclick = e => { if (e.target === shBg) clSh(); };
 
         let iTm = null, iMsg = '';
-        const toast = m => { iMsg = m; updLive(true); clearTimeout(iTm); iTm = setTimeout(() => { iMsg = ''; updLive(true); }, 2000); };
+        const toast = m => { iMsg = m; updLive(true); clearTimeout(iTm); iTm = setTimeout(() => { iMsg = ''; updLive(true); }, 2200); };
         const opSh = h => { $('sh').innerHTML = h; shBg.classList.add('on'); };
         const clSh = () => { shBg.classList.remove('on'); };
         const lock = v => { document.documentElement.style.overflow = document.body.style.overflow = v ? 'hidden' : ''; };
@@ -340,13 +410,12 @@
                 const arr = lsOf(d); if (!arr.length) continue;
                 const nw = {};
                 arr.forEach((l, i) => {
-                    const idx = (l.num ? l.num - 1 : i);
-                    const st = bells[idx] || addM(bells[0], idx * (CFG.dur + 10));
-                    nw[st] = { ...l, st, en: addM(st, CFG.dur) };
+                    const st = bells[i] || addM(bells[0], i * (CFG.dur + 10));
+                    nw[st] = { ...l, num: i + 1, st, en: addM(st, CFG.dur) };
                 });
                 window.__bosS.tt[d] = nw;
             }
-            SS('bos_v17', window.__bosS);
+            SS('bos_v18', window.__bosS);
         }
 
         function askShiftIfNeeded() {
@@ -370,7 +439,7 @@
         window.__bosIvs.push(setInterval(() => { if (isBot() || isAuth()) { if (!app.classList.contains('min')) showWeb(sessionStorage.getItem('bos_web') || ''); updFab(); } else if (app.classList.contains('min')) updFab(); }, 900));
 
         function goTab(id) {
-            tab = id; hap('tick');
+            tab = id; hap('tick'); playSnd('click');
             $('ht').textContent = TT[id];
             root.querySelectorAll('#dk button').forEach(b => b.classList.toggle('on', b.dataset.p === id));
             root.querySelectorAll('.pg').forEach(p => p.classList.toggle('on', p.id === 'p-' + id));
@@ -384,13 +453,27 @@
         fab.onclick = openApp;
         window.__bosBack = () => { if (shBg.classList.contains('on')) { clSh(); return true; } if (app.classList.contains('min')) return false; if (tab !== 'home') { goTab('home'); return true; } return false; };
 
-        $('bs').onclick = () => {
+        $('bs').onclick = async () => {
             hap('tap');
             const us = window.__bosS.urls || [];
-            if (us.length) {
-                const h = window.__bosAuth ? { Authorization: window.__bosAuth } : {};
-                Promise.all(us.map(u => fetch(u, { credentials: 'include', headers: h }).catch(() => null))).finally(() => { toast('Обновлено'); render(); });
-            } else openWeb(base() + '/summary-estimates?type=current', 'm');
+            if (!us.length) return openWeb(base() + '/summary-estimates?type=current', 'm');
+            toast('Обновляем...');
+            const h = window.__bosAuth ? { Authorization: window.__bosAuth } : {};
+            let ok = 0, unauth = false;
+            await Promise.all(us.map(u => fetch(u, { credentials: 'include', headers: h }).then(r => { if (r.ok) ok++; else if (r.status === 401 || r.status === 403) unauth = true; }).catch(() => {})));
+            if (unauth && !ok) { toast('Нужен вход в аккаунт'); openWeb(base() + '/summary-estimates?type=current', 'm'); }
+            else { toast(ok ? 'Данные обновлены ✓' : 'Нет сети или сессия устарела'); render(); }
+        };
+
+        const evalTotal = (fP, sP, cP) => {
+            if (cP != null) {
+                let w = 0.5, sum = cP * 0.5;
+                if (fP != null) { sum += fP * 0.25; w += 0.25; }
+                if (sP != null) { sum += sP * 0.25; w += 0.25; }
+                return sum / w;
+            }
+            if (fP != null && sP != null) return (fP + sP) / 2;
+            return fP ?? sP ?? null;
         };
 
         function calcQuarter(qNum) {
@@ -402,9 +485,9 @@
                 [['fo', r.formattedScore], ['sor', r.sor], ['soch', r.soch]].forEach(([t, o]) => {
                     if (!o || o.mark == null || !o.subjectId) return;
                     const sid = String(o.subjectId);
-                    if (!mp[sid]) mp[sid] = { id: sid, name: 'Предмет ' + sid, pt: 'quarter', st: 'mark', sL: [], cL: [], fo: [], sor: [], soch: [] };
-                    const mD = o.date || dt, q = qOf(mD) || rQ;
-                    const e = { t, q, m: +o.mark, mx: +(o.markMax || 10), raw: kzDate(mD) || String(mD || ''), d: fmtD(mD), sn: mp[sid].name, sid };
+                    if (!mp[sid]) mp[sid] = { id: sid, name: S.sub[sid]?.name || ('Предмет ' + sid), pt: 'quarter', st: 'mark', sL: [], cL: [], fo: [], sor: [], soch: [] };
+                    const mD = o.date || dt, q = rQ || qOf(mD);
+                    const e = { t, q, m: +o.mark, mx: +(o.markMax || 10), raw: kzDate(mD) || String(mD || ''), d: fmtD(mD), sn: S.sub[sid]?.name || mp[sid].name, sid };
                     all.push(e);
                     if (!qNum || q === qNum) mp[sid][t].push(e);
                 });
@@ -413,8 +496,7 @@
                 const sm = a => [a.reduce((x, y) => x + y.m, 0), a.reduce((x, y) => x + y.mx, 0)];
                 const [fG, fM] = sm(s.fo), [sG, sM] = sm(s.sor), [cG, cM] = sm(s.soch);
                 const fP = fM ? fG / fM * 100 : null, sP = sM ? sG / sM * 100 : null, cP = cM ? cG / cM * 100 : null;
-                let pct = null;
-                if (s.st !== 'credit') pct = cP != null ? (fP ?? 0) * .25 + (sP ?? 0) * .25 + cP * .5 : (fP != null && sP != null ? (fP + sP) / 2 : (fP ?? sP));
+                const pct = s.st === 'credit' ? null : evalTotal(fP, sP, cP);
                 const mk = pct == null ? null : (pct >= 84.5 ? 5 : pct >= 64.5 ? 4 : pct >= 39.5 ? 3 : 2);
                 const to5 = (pct != null && pct < 84.5) ? +(84.5 - pct).toFixed(1) : 999;
                 return { ...s, fG, fM, fP, sG, sM, sP, cG, cM, cP, pct, mk, to5 };
@@ -422,6 +504,7 @@
             all.sort((a, b) => b.raw.localeCompare(a.raw));
             return { list, all };
         }
+
         function getGrades(qS) {
             if (qS === 'all') {
                 const full = calcQuarter(0), qRes = [1, 2, 3, 4].map(n => calcQuarter(n));
@@ -430,6 +513,7 @@
                     if (qPcts.length) {
                         s.pct = qPcts.reduce((a, b) => a + b, 0) / qPcts.length;
                         s.mk = s.st === 'credit' ? null : (s.pct >= 84.5 ? 5 : s.pct >= 64.5 ? 4 : s.pct >= 39.5 ? 3 : 2);
+                        s.to5 = s.pct < 84.5 ? +(84.5 - s.pct).toFixed(1) : 999;
                     }
                 });
                 return full;
@@ -442,9 +526,14 @@
             for (let d = 1; d <= 6; d++) { const a = lsOf(d); if (a.length) out[d] = a.map(x => ({ st: x.st, en: x.en, nm: x.nm, rm: x.rm || '' })); }
             return JSON.stringify(out);
         };
+
         function getLive() {
             const k = kz(), dw = k.getUTCDay(), nm = k.getUTCHours() * 60 + k.getUTCMinutes(), ls = (dw >= 1 && dw <= 6) ? lsOf(dw) : [];
-            const nd = (dw === 0 || dw === 6) ? 1 : dw + 1;
+            let nd = (dw === 0 || dw === 6) ? 1 : dw + 1;
+            for (let step = 1; step <= 7; step++) {
+                const cand = (dw + step) % 7;
+                if (cand >= 1 && cand <= 6 && lsOf(cand).length) { nd = cand; break; }
+            }
             for (let i = 0; i < ls.length; i++) {
                 const l = ls[i], s = t2m(l.st), e = t2m(l.en);
                 if (nm >= s && nm < e) return { m: 'now', dw, l, rem: ls.slice(i + 1), lf: e - nm, pc: Math.round((nm - s) / Math.max(1, e - s) * 100), nd, nls: lsOf(nd), tls: ls };
@@ -453,7 +542,7 @@
             return { m: 'done', dw, nd, nls: lsOf(nd), tls: ls };
         }
 
-        let lastW = '';
+        let lastW = '', lastN = '';
         function updLive(force) {
             const lv = getLive();
             let tx = `BilimOS ${VER}`, dt = 'var(--ac)';
@@ -462,6 +551,14 @@
             if (iMsg) { tx = iMsg; dt = 'var(--gr)'; }
             if ($('it').textContent !== tx) $('it').textContent = tx;
             $('isl').firstElementChild.style.background = dt;
+
+            if (CFG.notif && (lv.m === 'now' || lv.m === 'wait')) {
+                const nt = lv.m === 'now' ? `${lv.l.nm} • ост. ${lv.lf} мин` : `${lv.f ? 'Скоро' : 'Перемена'}: ${lv.l.nm} через ${lv.lf} мин`;
+                const ns = lv.m === 'now' ? `${lv.l.st}–${lv.l.en}${lv.l.rm ? ' • Каб. ' + lv.l.rm : ''}` : `Начало в ${lv.l.st}${lv.l.rm ? ' • Каб. ' + lv.l.rm : ''}`;
+                if (nt + ns !== lastN) { lastN = nt + ns; window.BilimNative?.setNotif?.(nt, ns); }
+            } else if (lastN || !CFG.notif) {
+                lastN = ''; window.BilimNative?.clearNotif?.();
+            }
 
             const ttJ = ttCompactJson(), qL = sQ === 'all' ? 'ГОД' : sQ + ' ЧЕТВЕРТЬ';
             const wk = [ttJ, lastSt.avg, lastSt.c5, lastSt.c4, lastSt.gpa, qL, CFG.wStyle, CFG.ac, CFG.wAvg].join('|');
@@ -476,16 +573,15 @@
 
         function openSubj(s) {
             let fo = s.fo.map(x => ({ ...x })), sr = s.sG, sM = s.sM || 15, hS = s.sM > 0, sc = s.cG, cM = s.cM || (s.pt === 'halfyear' ? 0 : 25), hC = s.cM > 0;
-            const evalTot = (fP, sP, cP) => cP != null ? (fP ?? 0) * .25 + (sP ?? 0) * .25 + cP * .5 : (fP != null && sP != null ? (fP + sP) / 2 : (fP ?? sP ?? 0));
 
             opSh(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:19px">${esc(s.name)}</b><button class="cb" id="sx">✕</button></div>
                 <div class="cd"><div id="spct" style="font-size:32px;font-weight:900">0%</div><div id="sn5" style="font-size:12px;color:var(--gr);font-weight:700"></div></div>
                 <div class="cd">
                     <div id="sfo" style="margin-bottom:8px"></div>
                     <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:10px">${[10, 9, 8, 7, 6].map(n => `<button class="b2" data-ad="${n}">+${n}</button>`).join('')}</div>
-                    <div style="display:flex;justify-content:space-between;font-size:12px"><span>БЖБ</span><b id="ssv"></b></div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px"><span>БЖБ <button class="tg" id="tsr" style="border:0;cursor:pointer">${hS ? 'Вкл' : 'Выкл'}</button></span><b id="ssv"></b></div>
                     <input type="range" id="rsr" min="0" max="${sM}" value="${hS ? sr : 0}" style="width:100%;margin-bottom:8px">
-                    ${cM ? `<div style="display:flex;justify-content:space-between;font-size:12px"><span>ТЖБ</span><b id="scv"></b></div><input type="range" id="rsc" min="0" max="${cM}" value="${hC ? sc : 0}" style="width:100%">` : ''}
+                    ${cM ? `<div style="display:flex;justify-content:space-between;align-items:center;font-size:12px"><span>ТЖБ <button class="tg" id="tsc" style="border:0;cursor:pointer">${hC ? 'Вкл' : 'Выкл'}</button></span><b id="scv"></b></div><input type="range" id="rsc" min="0" max="${cM}" value="${hC ? sc : 0}" style="width:100%">` : ''}
                 </div>`);
 
             const drawChips = () => {
@@ -495,23 +591,25 @@
             const updSim = () => {
                 const fG = fo.reduce((a, b) => a + b.m, 0), fM = fo.reduce((a, b) => a + b.mx, 0);
                 const fP = fM ? fG / fM * 100 : null, sP = (hS && sM) ? sr / sM * 100 : null, cP = (hC && cM) ? sc / cM * 100 : null;
-                const tt = evalTot(fP, sP, cP), gr = tt >= 84.5 ? 5 : tt >= 64.5 ? 4 : tt >= 39.5 ? 3 : 2;
+                const tt = evalTotal(fP, sP, cP) ?? 0, gr = tt >= 84.5 ? 5 : tt >= 64.5 ? 4 : tt >= 39.5 ? 3 : 2;
                 let need = tt >= 84.5 ? 'Пятёрка уже выходит ✓' : 'Добавь оценки выше';
                 if (tt < 84.5) {
-                    for (let t = 1; t <= 12; t++) {
-                        if (evalTot((fG + t * 10) / (fM + t * 10) * 100, sP, cP) >= 84.5) { need = `До «5» нужно: ${t} шт. «10» ФО`; break; }
+                    for (let t = 1; t <= 15; t++) {
+                        if ((evalTotal((fG + t * 10) / (fM + t * 10) * 100, sP, cP) ?? 0) >= 84.5) { need = `До «5» нужно: ${t} шт. «10» ФО`; break; }
                     }
                 }
                 $('spct').textContent = `${tt.toFixed(1)}% (оценка ${gr})`;
                 $('sn5').textContent = need;
-                $('ssv').textContent = hS ? `${sr}/${sM}` : '—';
-                if ($('scv')) $('scv').textContent = hC ? `${sc}/${cM}` : '—';
+                $('ssv').textContent = hS ? `${sr}/${sM}` : 'не учтено';
+                $('tsr').textContent = hS ? 'Вкл' : 'Выкл';
+                if ($('scv')) { $('scv').textContent = hC ? `${sc}/${cM}` : 'не учтено'; $('tsc').textContent = hC ? 'Вкл' : 'Выкл'; }
             };
             drawChips(); updSim();
             $('sx').onclick = clSh;
             $('sh').querySelectorAll('[data-ad]').forEach(b => b.onclick = () => { fo.push({ m: +b.dataset.ad, mx: 10 }); drawChips(); updSim(); });
             $('rsr').oninput = e => { hS = true; sr = +e.target.value; updSim(); };
-            if ($('rsc')) $('rsc').oninput = e => { hC = true; sc = +e.target.value; updSim(); };
+            $('tsr').onclick = () => { hS = !hS; updSim(); };
+            if ($('rsc')) { $('rsc').oninput = e => { hC = true; sc = +e.target.value; updSim(); }; $('tsc').onclick = () => { hC = !hC; updSim(); }; }
         }
 
         function openLessonForm(list, ex) {
@@ -529,26 +627,33 @@
                 if (!nm) return;
                 window.__bosS.tt[sD] = window.__bosS.tt[sD] || {};
                 if (ex && ex.st !== st) delete window.__bosS.tt[sD][ex.st];
-                window.__bosS.tt[sD][st] = { st, en, num: dL.length + 1, id: nm, nm, rm, man: true };
-                SS('bos_v17', window.__bosS); clSh(); render(); updLive(true);
+                window.__bosS.tt[sD][st] = { st, en, num: ex?.num || (dL.length + 1), id: nm, nm, rm, man: true };
+                SS('bos_v18', window.__bosS); clSh(); render(); updLive(true);
             };
         }
 
         function openSet() {
             const hasW = !!window.BilimNative?.hasWidget?.();
             const sw = (id, t, on) => `<div id="${id}" style="display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px solid var(--bd);cursor:pointer"><span style="font-size:13.5px;font-weight:700">${t}</span><div class="sw ${on ? 'on' : ''}"></div></div>`;
-            opSh(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b style="font-size:19px">Настройки</b><button class="cb" id="sx">✕</button></div>
+            opSh(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b style="font-size:19px">Настройки ${VER}</b><button class="cb" id="sx">✕</button></div>
                 <div class="cd"><button class="bt" id="spin">${hasW ? 'Обновить виджет' : 'Добавить виджет на экран'}</button></div>
+                <div class="sl"><span>Тема приложения</span></div>
                 <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px">${Object.entries(BGS).map(([k, v]) => `<div data-bg="${k}" style="background:${v.c};border:2px solid ${!bgData && CFG.bg === k ? 'var(--ac)' : v.bd};border-radius:12px;padding:9px 4px;text-align:center;cursor:pointer;font-size:11.5px;font-weight:800;color:${v.tx}">${v.n}</div>`).join('')}</div>
+                <div class="sl"><span>Стиль виджета</span></div>
+                <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:10px">${Object.entries(WSTYLES).map(([k, v]) => `<button class="b2" data-ws="${k}" style="padding:8px 2px;font-size:10.5px;${CFG.wStyle === k ? 'border-color:var(--ac);color:var(--ac)' : ''}">${v}</button>`).join('')}</div>
                 <div class="cd" style="display:flex;justify-content:space-between;padding:10px 14px">${ACS.map(c => `<span data-ac="${c}" style="width:28px;height:28px;border-radius:50%;background:${c};cursor:pointer;border:3px solid ${CFG.ac === c ? 'var(--tx)' : 'transparent'}"></span>`).join('')}</div>
-                <div class="cd" style="padding:2px 14px">${sw('ssn', 'Звуки', CFG.snd)}${sw('shp', 'Вибрация', CFG.hap)}${sw('sw-av', 'Средний балл на виджете', CFG.wAvg)}</div>
+                <div class="cd" style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px"><span style="font-size:13px;font-weight:700">Длительность урока</span><div style="display:flex;gap:6px"><button class="b2" id="d40" style="${CFG.dur === 40 ? 'border-color:var(--ac);color:var(--ac)' : ''}">40 м</button><button class="b2" id="d45" style="${CFG.dur !== 40 ? 'border-color:var(--ac);color:var(--ac)' : ''}">45 м</button></div></div>
+                <div class="cd" style="padding:2px 14px">${sw('snt', 'Таймер урока в шторке', CFG.notif)}${sw('ssn', 'Звуки', CFG.snd)}${sw('shp', 'Вибрация', CFG.hap)}${sw('sw-av', 'Средний балл на виджете', CFG.wAvg)}</div>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label class="b2" style="text-align:center;cursor:pointer">+ Фон<input type="file" id="bgf" accept="image/*" style="display:none"></label><button class="b2" id="swb">Открыть сайт</button></div>`);
 
             $('sx').onclick = clSh;
             $('swb').onclick = () => openWeb(null, 'w');
             $('spin').onclick = () => { updLive(true); hasW ? toast('Виджет обновлён') : window.BilimNative?.addWidget?.(); };
             $('sh').querySelectorAll('[data-bg]').forEach(e => e.onclick = () => { CFG.bg = e.dataset.bg; bgData = ''; setBg(''); svCfg(); applyStyle(); openSet(); });
+            $('sh').querySelectorAll('[data-ws]').forEach(e => e.onclick = () => { CFG.wStyle = e.dataset.ws; svCfg(); updLive(true); openSet(); toast('Стиль виджета обновлён'); });
             $('sh').querySelectorAll('[data-ac]').forEach(e => e.onclick = () => { CFG.ac = e.dataset.ac; svCfg(); applyStyle(); updLive(true); openSet(); render(); });
+            $('d40').onclick = () => { CFG.dur = 40; svCfg(); applyShiftAll(); updLive(true); openSet(); };
+            $('d45').onclick = () => { CFG.dur = 45; svCfg(); applyShiftAll(); updLive(true); openSet(); };
             $('bgf').onchange = e => {
                 const f = e.target.files?.[0]; if (!f) return;
                 const r = new FileReader();
@@ -565,6 +670,7 @@
                 r.readAsDataURL(f);
             };
             const bS = (id, fn) => { $(id).onclick = () => { fn(); svCfg(); applyStyle(); updLive(true); openSet(); }; };
+            bS('snt', () => CFG.notif = !CFG.notif);
             bS('ssn', () => CFG.snd = !CFG.snd);
             bS('shp', () => CFG.hap = !CFG.hap);
             bS('sw-av', () => CFG.wAvg = !CFG.wAvg);
@@ -574,9 +680,18 @@
         function drawHw() {
             const box = $('hwbox'), hw = LS('bos_hw9', []);
             if (!box) return;
-            box.innerHTML = hw.map((h, i) => `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--bd)"><div data-ht="${i}" style="flex:1;cursor:pointer;opacity:${h.d ? .45 : 1};font-size:13px;font-weight:600;text-decoration:${h.d ? 'line-through' : 'none'}">${h.d ? '✓ ' : ''}${esc(h.t)}</div><button data-hd="${i}" style="background:0;border:0;color:var(--mu)">✕</button></div>`).join('') || '<div style="font-size:12px;color:var(--mu)">Заданий нет</div>';
+            box.innerHTML = hw.map((h, i) => `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--bd)"><div data-ht="${i}" style="flex:1;cursor:pointer;opacity:${h.d ? .45 : 1};font-size:13px;font-weight:600;text-decoration:${h.d ? 'line-through' : 'none'}">${h.d ? '✓ ' : ''}${h.s ? `<span class="tg">${esc(h.s)}</span> ` : ''}${esc(h.t)}</div><button data-hd="${i}" style="background:0;border:0;color:var(--mu)">✕</button></div>`).join('') || '<div style="font-size:12px;color:var(--mu)">Заданий нет</div>';
             box.querySelectorAll('[data-ht]').forEach(e => e.onclick = () => { hw[+e.dataset.ht].d = !hw[+e.dataset.ht].d; SS('bos_hw9', hw); drawHw(); });
             box.querySelectorAll('[data-hd]').forEach(e => e.onclick = () => { hw.splice(+e.dataset.hd, 1); SS('bos_hw9', hw); drawHw(); });
+        }
+
+        function drawGradesList(list) {
+            const box = $('g-list');
+            if (!box) return;
+            const ql = gQ.trim().toLowerCase();
+            const arr = [...list].filter(s => !ql || s.name.toLowerCase().includes(ql)).sort((a, b) => a.to5 - b.to5 || (b.pct ?? -1) - (a.pct ?? -1));
+            box.innerHTML = arr.map(s => `<div class="cd" data-si="${s.id}" style="border-left:4px solid ${sCol(s.name)};cursor:pointer"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:15px;font-weight:800">${esc(s.name)}</div><div style="margin-top:3px"><span class="tg">${s.pct != null ? s.pct.toFixed(1) + '%' : 'Нет баллов'}</span><span class="tg">БЖБ ${s.sor.length} • ТЖБ ${s.soch.length}</span>${s.to5 <= 5 ? `<span class="tg" style="color:var(--gr)">-${s.to5}% до 5</span>` : ''}</div></div><b style="font-size:18px;color:var(--ac)">${s.mk || '—'}</b></div></div>`).join('') || '<div class="cd" style="font-size:12.5px;color:var(--mu)">Ничего не найдено</div>';
+            box.querySelectorAll('[data-si]').forEach(e => e.onclick = () => { const f = list.find(x => x.id === e.dataset.si); if (f) openSubj(f); });
         }
 
         function render() {
@@ -589,6 +704,8 @@
 
             if (tab === 'home') {
                 const lv = getLive(), qM = sQ === 'all' ? all : all.filter(m => m.q === +sQ), noM = !Object.keys(window.__bosS.mk || {}).length;
+                const near5 = list.filter(s => s.to5 <= 5).sort((a, b) => a.to5 - b.to5).slice(0, 3);
+                const hwOpen = LS('bos_hw9', []).filter(x => !x.d).length;
                 let scBody = '';
                 if (hDay === 'tom') {
                     scBody = lv.nls.length ? lv.nls.map((x, i) => `<div style="display:flex;justify-content:space-between;font-size:13px;padding:2px 0"><span><b>${i + 1}.</b> ${esc(x.nm)}</span><span style="color:var(--mu)">${x.st}</span></div>`).join('') : `<div style="font-size:12.5px;color:var(--mu)">На ${DAYS[lv.nd]} уроков нет</div>`;
@@ -597,19 +714,20 @@
                 } else if (lv.m === 'wait') {
                     scBody = `<div style="font-size:12px;font-weight:800;color:var(--ac)">${lv.f ? 'ДО УРОКА' : 'ПЕРЕМЕНА'} • через ${lv.lf}м</div><div style="font-size:18px;font-weight:900;margin:3px 0">${esc(lv.l.nm)} (${lv.l.st})</div>`;
                 } else if (lv.tls.length) {
-                    scBody = `<div style="font-size:13px;font-weight:800;color:var(--gr)">Уроки на сегодня закончились</div>`;
+                    scBody = `<div style="font-size:13px;font-weight:800;color:var(--gr)">Уроки на сегодня закончились 🎉</div>`;
                 } else {
                     scBody = `<div style="font-size:13.5px;font-weight:800">Расписание не загружено — нажми чтобы открыть дневник</div>`;
                 }
 
                 $('p-home').innerHTML = `${noM ? `<div class="cd" style="background:var(--as);border-color:var(--ac)"><div style="font-size:14.5px;font-weight:900;margin-bottom:8px">Загрузи оценки с BilimClass</div><button class="bt" id="hgm">Открыть оценки на сайте</button></div>` : ''}
                     <div class="hr">
-                        <div style="font-size:11px;font-weight:800;color:var(--ac)">${sQ === 'all' ? 'ГОДОВОЙ СРЕДНИЙ' : sQ + '-Я ЧЕТВЕРТЬ'}</div>
+                        <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800;color:var(--ac)"><span>${sQ === 'all' ? 'ГОДОВОЙ СРЕДНИЙ' : sQ + '-Я ЧЕТВЕРТЬ'}</span>${hwOpen ? `<span style="color:var(--or)">ДЗ: ${hwOpen}</span>` : ''}</div>
                         <div style="font-size:38px;font-weight:900;line-height:1.05;margin:4px 0">${avg}</div>
                         <div style="font-size:12.5px;color:var(--mu)">GPA <b style="color:var(--tx)">${gpa}</b> • Пятёрок: <b style="color:var(--gr)">${c5}</b> • Четвёрок: <b style="color:var(--ac)">${c4}</b></div>
                     </div>
-                    <div class="sg" style="margin-bottom:7px"><button class="${hDay === 'today' ? 'on' : ''}" id="htod">Сегодня (${DAYS[lv.dw]})</button><button class="${hDay === 'tom' ? 'on' : ''}" id="htom">Завтра (${DAYS[lv.nd]})</button></div>
+                    <div class="sg" style="margin-bottom:7px"><button class="${hDay === 'today' ? 'on' : ''}" id="htod">Сегодня (${DAYS[lv.dw]})</button><button class="${hDay === 'tom' ? 'on' : ''}" id="htom">Далее (${DAYS[lv.nd]})</button></div>
                     <div class="cd" id="hsc" style="cursor:pointer">${scBody}</div>
+                    ${near5.length ? `<div class="sl"><span>Почти пятёрка (≤5%)</span></div>` + near5.map(s => `<div class="cd" data-n5="${s.id}" style="padding:11px 14px;display:flex;justify-content:space-between;align-items:center;border-left:4px solid var(--gr);cursor:pointer"><div><div style="font-size:13.5px;font-weight:800">${esc(s.name)}</div><div style="font-size:11px;color:var(--mu)">Сейчас ${s.pct.toFixed(1)}% • не хватает ${s.to5}%</div></div><span class="tg" style="color:var(--gr)">Симулятор →</span></div>`).join('') : ''}
                     <div class="sl"><span>Последние оценки</span></div>
                     ${qM.slice(0, 6).map(r => `<div class="cd" style="padding:11px 14px;display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:13.5px;font-weight:700">${esc(r.sn)}</div><div style="font-size:11px;color:var(--mu)">${r.t === 'fo' ? 'ФО' : r.t === 'sor' ? 'БЖБ' : 'ТЖБ'} • ${r.d}</div></div><b style="color:${gCol(r.m, r.mx)};font-size:13px">${r.m}/${r.mx}</b></div>`).join('') || '<div class="cd" style="font-size:12.5px;color:var(--mu)">Оценок пока нет</div>'}`;
 
@@ -617,6 +735,7 @@
                 $('htod').onclick = () => { hDay = 'today'; render(); };
                 $('htom').onclick = () => { hDay = 'tom'; render(); };
                 $('hsc').onclick = () => { if (!lv.tls.length && !lv.nls.length) openWeb(base() + '/diary', 'l'); else goTab('sched'); };
+                $('p-home').querySelectorAll('[data-n5]').forEach(e => e.onclick = () => { const f = list.find(x => x.id === e.dataset.n5); if (f) openSubj(f); });
             }
 
             if (tab === 'sched') {
@@ -630,11 +749,15 @@
                         const isNow = (lv.m === 'now' && String(lv.dw) === sD && lv.l.st === l.st);
                         return `<div class="cd" data-li="${i}" style="display:flex;align-items:center;gap:12px;border-left:4px solid ${isNow ? 'var(--gr)' : sCol(l.nm)};cursor:pointer">
                             <div style="width:46px;text-align:center"><div style="font-size:13px;font-weight:800;color:${isNow ? 'var(--gr)' : 'var(--tx)'}">${l.st}</div><div style="font-size:10px;color:var(--mu)">${l.en}</div></div>
-                            <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${i + 1}. ${esc(l.nm)}</div><div style="font-size:11px;color:var(--mu)">${l.rm ? 'Каб. ' + esc(l.rm) : '45 мин'}</div></div>
+                            <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${i + 1}. ${esc(l.nm)}</div><div style="font-size:11px;color:var(--mu)">${l.rm ? 'Каб. ' + esc(l.rm) : CFG.dur + ' мин'}</div></div>
                         </div>`;
                     }).join('') || `<div class="cd" style="text-align:center;padding:18px"><div style="font-size:13.5px;font-weight:800;margin-bottom:8px">На ${DAYS[+sD]} уроков нет</div><button class="bt" id="sca">Загрузить из дневника</button></div>`}
                     <div class="sl"><span>Домашка</span></div>
-                    <div class="cd"><div style="display:flex;gap:7px;margin-bottom:8px"><input class="ip" id="hwi" placeholder="Записать ДЗ..."><button class="bt" id="hwa" style="width:52px">+</button></div><div id="hwbox"></div></div>`;
+                    <div class="cd">
+                        ${list.length ? `<select class="ip" id="hws" style="margin-bottom:7px"><option value="">Без предмета</option>${list.map(x => `<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('')}</select>` : ''}
+                        <div style="display:flex;gap:7px;margin-bottom:8px"><input class="ip" id="hwi" placeholder="Записать ДЗ..."><button class="bt" id="hwa" style="width:52px">+</button></div>
+                        <div id="hwbox"></div>
+                    </div>`;
                 drawHw();
 
                 $('ssh').onclick = () => {
@@ -651,58 +774,72 @@
                     opSh(`<div style="font-size:18px;font-weight:900;margin-bottom:4px">${esc(l.nm)}</div><div style="font-size:12px;color:var(--mu);margin-bottom:12px">${DAYS[+sD]} • ${l.st}–${l.en}</div>
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="bt" id="led">Изменить</button><button class="b2" id="ldl" style="color:var(--rd)">Удалить</button></div>`);
                     $('led').onclick = () => openLessonForm(list, l);
-                    $('ldl').onclick = () => { delete window.__bosS.tt[sD][l.st]; SS('bos_v17', window.__bosS); clSh(); render(); updLive(true); };
+                    $('ldl').onclick = () => { delete window.__bosS.tt[sD][l.st]; SS('bos_v18', window.__bosS); clSh(); render(); updLive(true); };
                 });
                 const addHw = () => {
                     const inp = $('hwi'), v = inp.value.trim(); if (!v) return;
-                    const hw = LS('bos_hw9', []); hw.unshift({ t: v, d: false }); SS('bos_hw9', hw);
+                    const subj = $('hws') ? $('hws').value : '';
+                    const hw = LS('bos_hw9', []); hw.unshift({ t: v, s: subj, d: false }); SS('bos_hw9', hw);
                     inp.value = ''; drawHw(); inp.focus();
                 };
                 $('hwa').onclick = addHw; $('hwi').onkeydown = e => { if (e.key === 'Enter') addHw(); };
             }
 
             if (tab === 'grades') {
-                const ql = gQ.trim().toLowerCase();
-                const arr = [...list].filter(s => !ql || s.name.toLowerCase().includes(ql)).sort((a, b) => a.to5 - b.to5 || (b.pct ?? -1) - (a.pct ?? -1));
-                $('p-grades').innerHTML = `<input class="ip" id="gq" value="${esc(gQ)}" placeholder="Поиск предмета..." style="margin-bottom:10px">` +
-                    (arr.map(s => `<div class="cd" data-si="${s.id}" style="border-left:4px solid ${sCol(s.name)};cursor:pointer"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:15px;font-weight:800">${esc(s.name)}</div><div style="margin-top:3px"><span class="tg">${s.pct != null ? s.pct.toFixed(1) + '%' : 'Нет баллов'}</span><span class="tg">БЖБ ${s.sor.length} • ТЖБ ${s.soch.length}</span></div></div><b style="font-size:18px;color:var(--ac)">${s.mk || '—'}</b></div></div>`).join('') || '<div class="cd" style="font-size:12.5px;color:var(--mu)">Предметов пока нет</div>');
-                $('gq').oninput = e => { gQ = e.target.value; render(); };
-                $('p-grades').querySelectorAll('[data-si]').forEach(e => e.onclick = () => { const f = list.find(x => x.id === e.dataset.si); if (f) openSubj(f); });
+                if (!$('gq')) {
+                    $('p-grades').innerHTML = `<input class="ip" id="gq" value="${esc(gQ)}" placeholder="Поиск предмета..." style="margin-bottom:10px"><div id="g-list"></div>`;
+                    $('gq').oninput = e => { gQ = e.target.value; drawGradesList(getGrades(sQ).list); };
+                }
+                drawGradesList(list);
             }
 
             if (tab === 'pet') {
-                const p = Object.assign({ n: 'Пиксель', xp: 0, lv: 1, h: 80, c: 25, g: 'auto', daily: '', tr: { k: 1, b: 0, s: 0 } }, LS('bos_pet9', {}));
-                const nx = p.lv * 100, canDaily = p.daily !== tKey();
+                const p = getPet(), nx = p.lv * 100, canDaily = p.daily !== tKey();
+                const hats = { v: '😎', c: '👑', h: '🎧' }, face = p.h >= 70 ? '🦊' : p.h >= 35 ? '🐱' : '😿';
                 const feed = (k, hA, xA) => {
-                    if (!p.tr[k]) { toast('Нужны угощения за 10-ки и БЖБ'); return; }
-                    p.tr[k]--; p.h = Math.min(100, p.h + hA); p.xp += xA;
-                    while (p.xp >= p.lv * 100) { p.xp -= p.lv * 100; p.lv++; }
-                    SS('bos_pet9', p); render();
+                    if (!p.tr[k]) { toast('Получай 10-ки и БЖБ для угощений!'); return; }
+                    p.tr[k]--; p.h = Math.min(100, p.h + hA); p.xp += xA; p.lastT = Date.now();
+                    while (p.xp >= p.lv * 100) { p.xp -= p.lv * 100; p.lv++; toast(`Новый уровень: ${p.lv}! 🎉`); }
+                    playSnd('coin'); hap('ok'); SS('bos_pet18', p); render();
                 };
+                const shop = [{ id: 'v', n: 'Очки 😎', c: 30 }, { id: 'c', n: 'Корона 👑', c: 60 }, { id: 'h', n: 'Наушники 🎧', c: 45 }];
                 $('p-pet').innerHTML = `<div class="cd" style="text-align:center">
-                        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;margin-bottom:8px"><span>LVL ${p.lv}</span><span style="color:var(--or)">🪙 ${p.c}</span></div>
-                        <div style="font-size:18px;font-weight:900;margin-bottom:8px">${esc(p.n)}</div>
+                        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;margin-bottom:4px"><span>LVL ${p.lv}</span><span style="color:var(--or)">🪙 ${p.c}</span></div>
+                        <div class="pet-box">${p.g && hats[p.g] ? `<span class="pet-hat">${hats[p.g]}</span>` : ''}<span>${face}</span></div>
+                        <div style="font-size:18px;font-weight:900;margin-bottom:4px">${esc(p.n)}</div>
                         <div style="font-size:11.5px;color:var(--mu)">Сытость ${p.h}% • XP ${p.xp}/${nx}</div>
-                        <div class="br"><i style="width:${p.h}%;background:var(--gr)"></i></div>
+                        <div class="br"><i style="width:${p.h}%;background:${p.h > 40 ? 'var(--gr)' : 'var(--or)'}"></i></div>
                     </div>
-                    <button class="bt" id="pdaily" style="margin-bottom:10px;${canDaily ? '' : 'opacity:.5'}">${canDaily ? 'Забрать бонус (+20 🪙)' : 'Бонус на сегодня взят ✓'}</button>
+                    <button class="bt" id="pdaily" style="margin-bottom:10px;${canDaily ? '' : 'opacity:.5'}">${canDaily ? 'Забрать бонус (+20 🪙 и Крекер)' : 'Бонус на сегодня взят ✓'}</button>
+                    <div class="sl"><span>Покормить (награды за 10 / БЖБ / ТЖБ)</span></div>
                     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:10px"><button class="b2" id="fk">Крекер ×${p.tr.k}</button><button class="b2" id="fb">Кость ×${p.tr.b}</button><button class="b2" id="fs">Стейк ×${p.tr.s}</button></div>
-                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="b2" data-gr="v">Очки (30 🪙)</button><button class="b2" data-gr="c">Корона (60 🪙)</button></div>`;
+                    <div class="sl"><span>Магазин и гардероб</span></div>
+                    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px">${shop.map(it => {
+                        const own = p.owned.includes(it.id), eq = p.g === it.id;
+                        return `<button class="b2" data-gr="${it.id}" data-cost="${it.c}" style="${eq ? 'border-color:var(--ac);color:var(--ac)' : ''}">${it.n}<br><small style="color:var(--mu)">${eq ? 'Надето' : own ? 'Надеть' : it.c + ' 🪙'}</small></button>`;
+                    }).join('')}</div>`;
                 $('fk').onclick = () => feed('k', 15, 20);
                 $('fb').onclick = () => feed('b', 30, 45);
                 $('fs').onclick = () => feed('s', 50, 85);
-                $('pdaily').onclick = () => { if (!canDaily) return; p.daily = tKey(); p.c += 20; p.tr.k++; SS('bos_pet9', p); toast('+20 🪙 и Крекер'); render(); };
+                $('pdaily').onclick = () => { if (!canDaily) return; p.daily = tKey(); p.c += 20; p.tr.k++; playSnd('coin'); hap('ok'); SS('bos_pet18', p); toast('+20 🪙 и Крекер'); render(); };
                 $('p-pet').querySelectorAll('[data-gr]').forEach(b => b.onclick = () => {
-                    const g = b.dataset.gr, c = g === 'c' ? 60 : 30;
-                    if (p.g === g) { p.g = 'auto'; SS('bos_pet9', p); render(); return; }
-                    if (p.c < c) { toast('Мало монет'); return; }
-                    p.c -= c; p.g = g; SS('bos_pet9', p); toast('Надето'); render();
+                    const g = b.dataset.gr, c = +b.dataset.cost;
+                    if (p.g === g) { p.g = 'auto'; SS('bos_pet18', p); render(); return; }
+                    if (!p.owned.includes(g)) {
+                        if (p.c < c) { toast('Мало монет'); return; }
+                        p.c -= c; p.owned.push(g); playSnd('coin');
+                    }
+                    p.g = g; SS('bos_pet18', p); toast('Надето ✓'); render();
                 });
             }
             updLive(false);
         }
 
-        window.__bosData = () => { updFab(); render(); };
+        window.__bosData = (gm, gl, gc) => {
+            updFab();
+            if (gc > 0) { playSnd('coin'); toast(`Награда за оценки: +${gc} 🪙!`); }
+            render();
+        };
         render();
         askShiftIfNeeded();
         window.__bosIvs.push(setInterval(() => updLive(false), 15000));
