@@ -1,6 +1,6 @@
 (function () {
     'use strict';
-    const VER = '2.0.3 // Cullinan';
+    const VER = '2.0.4 // Cullinan';
     const LS = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
     const SS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -75,12 +75,25 @@
         return (t.includes('soch') || t.includes('тжб') || t.includes('соч')) ? 'soch'
             : (t.includes('sor') || t.includes('бжб') || t.includes('сор')) ? 'sor' : '';
     };
-    const pickName = n => {
+    const isLessonObj = n => n && typeof n === 'object' && (
+        'lessonNumber' in n || 'lesson_number' in n || 'timeStart' in n || 'startTime' in n ||
+        'start_time' in n || 'beginTime' in n || 'cabinet' in n || 'room' in n || 'classroom' in n ||
+        'subjectId' in n || 'subject' in n || 'teacher' in n || 'teacherName' in n || 'homework' in n
+    );
+    const pickName = (n, inLessonList = false) => {
         if (!n || typeof n !== 'object') return '';
         const s = n.subject;
-        return n.subjectName || n.subject_name || n.subjectNameRu || n.subjectNameKz
+        const direct = n.subjectName || n.subject_name || n.subjectNameRu || n.subjectNameKz
             || (typeof s === 'string' ? s : (s?.name || s?.nameRu || s?.nameKz || s?.title))
             || n.disciplineName || '';
+        if (direct) return String(direct).trim();
+        if (inLessonList || isLessonObj(n)) {
+            const fb = n.name || n.nameRu || n.nameKz || n.title || n.lessonName || '';
+            if (fb && typeof fb === 'string' && fb.length > 1 && fb.length < 70 && !/^\d+$/.test(fb.trim())) {
+                return fb.trim();
+            }
+        }
+        return '';
     };
     const getBells = cfg => (cfg.shift === 'custom' && Array.isArray(cfg.cBells) && cfg.cBells.length)
         ? cfg.cBells : (SHIFTS[cfg.shift] || SHIFTS.s2_1400).t;
@@ -107,12 +120,18 @@
         return g;
     };
 
-    // --- NETWORK & DOM SCHEDULE INTERCEPTOR ---
-    if (!window.__bosH22) {
-        window.__bosH22 = true;
+    // --- NETWORK, PERFORMANCE REPLAY & DOM SCHEDULE INTERCEPTOR ---
+    if (!window.__bosH24) {
+        window.__bosH24 = true;
         window.__bosAuth = null;
+        window.__bosLog = [];
         window.__bosS = Object.assign({ sub: {}, mk: {}, meta: {}, tt: {}, urls: [] }, LS('bos_v21', LS('bos_v20', LS('bos_v19', LS('bos_v18', LS('bos_v17', {}))))));
         ['sub', 'mk', 'meta', 'tt'].forEach(k => { if (!window.__bosS[k]) window.__bosS[k] = {}; });
+
+        const pushLog = (u, info) => {
+            window.__bosLog.unshift({ t: new Date().toTimeString().slice(0, 8), u: String(u).replace(/^https?:\/\/[^/]+/, ''), info });
+            if (window.__bosLog.length > 25) window.__bosLog.pop();
+        };
 
         let svT = null, rtT = null, gM = false, gL = 0, gC = 0;
         const flush = (m, lCnt, coins) => {
@@ -123,7 +142,7 @@
                 const gm = gM, gl = gL, gc = gC; gM = false; gL = 0; gC = 0;
                 window.__bosData?.(gm, gl > 0, gc);
                 const wm = sessionStorage.getItem('bos_web');
-                if ((wm === 'm' && gm) || (wm === 'l' && gl >= 5)) {
+                if ((wm === 'm' && gm) || (wm === 'l' && gl >= 4)) {
                     clearTimeout(rtT);
                     rtT = setTimeout(() => { sessionStorage.removeItem('bos_web'); window.__bosRet?.(wm); }, 1800);
                 }
@@ -136,8 +155,8 @@
             const bells = getBells(cfg), dur = cfg.dur || 45;
             let ch = false, m = false, lCnt = 0, coins = 0;
 
-            if ((u.includes('/diary') || u.includes('/schedule') || u.includes('/timetable')) && u.startsWith('http') && !S.urls.includes(u)) {
-                S.urls.push(u); if (S.urls.length > 20) S.urls.shift();
+            if ((u.includes('/diary') || u.includes('/schedule') || u.includes('/timetable') || u.includes('/lesson')) && u.startsWith('http') && !S.urls.includes(u)) {
+                S.urls.push(u); if (S.urls.length > 25) S.urls.shift();
             }
             const data = res.data !== undefined ? res.data : res, urlQ = qOf('', u), defQ = urlQ || curQNow();
 
@@ -161,7 +180,7 @@
             }
             if (u.includes('/subjects') && Array.isArray(data)) {
                 data.forEach(it => {
-                    const id = String(it.subjectId || it.id || ''), nm = pickName(it) || it.name || '';
+                    const id = String(it.subjectId || it.id || ''), nm = pickName(it, true) || '';
                     if (id && nm) { S.sub[id] = Object.assign({ id, pt: 'quarter', st: 'mark', sL: [], cL: [] }, S.sub[id] || {}, { name: nm }); ch = true; }
                 });
             }
@@ -177,41 +196,82 @@
             }
             if (!u.includes('/diary/quarter') && !u.includes('/subjects') && !u.includes('/summary') && !u.includes('cdn-cgi') && !u.includes('/auth') && !u.includes('/login') && !u.includes('/news')) {
                 const batch = {}, seq = {};
-                const walk = (n, pD, pW) => {
+                const urlDateMatch = String(u).match(/[?&](?:date|startDate|from|weekStart)=([^&]+)/i);
+                const urlDw = urlDateMatch ? toDow(decodeURIComponent(urlDateMatch[1])) : -1;
+
+                const walk = (n, pD, pW, inList) => {
                     if (!n || typeof n !== 'object') return;
-                    if (Array.isArray(n)) return n.forEach(el => walk(el, pD, pW));
+                    if (Array.isArray(n)) return n.forEach(el => walk(el, pD, pW, inList));
                     const oD = n.date || n.lessonDate || n.lesson_date || n.dayDate || n.scheduleDate || n.day || '';
                     const cD = isDateKey(oD) ? oD : pD;
                     let dw = cD ? toDow(cD) : -1;
-                    if (dw < 0) { const rw = Number(n.dayOfWeek ?? n.weekDay ?? n.day_of_week ?? n.dayNumber ?? n.weekday); if (rw >= 1 && rw <= 6) dw = rw; }
+                    if (dw < 0) {
+                        const rw = Number(n.dayOfWeek ?? n.weekDay ?? n.day_of_week ?? n.dayNumber ?? n.weekday);
+                        if (rw >= 1 && rw <= 6) dw = rw;
+                    }
                     if (dw < 1 || dw > 6) dw = pW;
-                    const nm = pickName(n);
+
+                    const nm = pickName(n, inList);
                     if (nm && dw >= 1 && dw <= 6) {
                         seq[dw] = (seq[dw] || 0) + 1;
-                        const num = Number(n.lessonNumber || n.lesson_number || n.number || n.order || n.position) || seq[dw];
+                        const num = Number(n.lessonNumber || n.lesson_number || n.number || n.order || n.position || n.index) || seq[dw];
                         const st = parseHM(n.timeStart || n.startTime || n.start_time || n.beginTime || n.start) || bells[num - 1] || addM(bells[0], (num - 1) * (dur + 10));
                         const en = parseHM(n.timeEnd || n.endTime || n.end_time || n.end) || addM(st, dur);
                         batch[dw] = batch[dw] || {};
                         batch[dw][st] = { st, en, num, id: String(n.subjectId || nm), nm: String(nm), rm: String(n.cabinet || n.room || n.classroom || ''), man: false };
                         return;
                     }
-                    Object.entries(n).forEach(([k, v]) => { if (v && typeof v === 'object') walk(v, isDateKey(k) ? k : cD, dw); });
-                };
-                walk(data, '', -1);
-                Object.entries(batch).forEach(([dw, slots]) => {
-                    const pv = S.tt[dw] || {}, mg = Object.assign({}, pv);
-                    Object.entries(slots).forEach(([k, v]) => {
-                        if (!mg[k]?.man) {
-                            if (!mg[k]) lCnt++;
-                            mg[k] = v;
-                        }
+                    Object.entries(n).forEach(([k, v]) => {
+                        if (!v || typeof v !== 'object') return;
+                        const kLow = k.toLowerCase();
+                        const nextInList = inList || kLow.includes('lesson') || kLow.includes('schedule') || kLow.includes('item') || kLow.includes('timetable');
+                        const kNum = Number(k);
+                        const nextDw = isDateKey(k) ? toDow(k) : (kNum >= 1 && kNum <= 6 && !Array.isArray(n) ? kNum : dw);
+                        walk(v, isDateKey(k) ? k : cD, nextDw, nextInList);
                     });
-                    S.tt[dw] = mg; ch = true;
-                });
+                };
+                walk(data, '', (urlDw >= 1 && urlDw <= 6) ? urlDw : -1, false);
+                const foundDays = Object.keys(batch);
+                if (foundDays.length) {
+                    let parsedTotal = 0;
+                    Object.entries(batch).forEach(([dw, slots]) => {
+                        const pv = S.tt[dw] || {}, mg = Object.assign({}, pv);
+                        Object.entries(slots).forEach(([k, v]) => {
+                            parsedTotal++;
+                            if (!mg[k]?.man) {
+                                if (!mg[k]) lCnt++;
+                                mg[k] = v;
+                            }
+                        });
+                        S.tt[dw] = mg; ch = true;
+                    });
+                    pushLog(u, `+${parsedTotal} ур. (дни: ${foundDays.join(',')})`);
+                } else if (u.includes('/diary') || u.includes('/schedule') || u.includes('/lesson')) {
+                    const sample = Array.isArray(data) ? data[0] : data;
+                    pushLog(u, '0 ур. ключи: ' + (sample && typeof sample === 'object' ? Object.keys(sample).slice(0, 6).join(',') : typeof data));
+                }
             }
             if (ch) flush(m, lCnt, coins);
         }
 
+        // Replay API requests that already fired before script injection
+        window.__bosReplayPerf = async () => {
+            try {
+                const entries = performance.getEntriesByType?.('resource') || [];
+                const apiUrls = [...new Set(entries.map(e => e.name).filter(u =>
+                    u.includes('bilimclass.kz') &&
+                    (u.includes('/diary') || u.includes('/schedule') || u.includes('/lesson') || u.includes('/timetable')) &&
+                    !u.includes('.js') && !u.includes('.css')
+                ))];
+                const h = window.__bosAuth ? { Authorization: window.__bosAuth } : {};
+                for (const u of apiUrls) {
+                    await fetch(u, { credentials: 'include', headers: h }).catch(() => {});
+                }
+                return apiUrls.length;
+            } catch { return 0; }
+        };
+
+        // Independent DOM scraper (works even without cached subjects)
         window.__bosScrapeDom = () => {
             const S = window.__bosS, cfg = LS('bos_cfg21', LS('bos_cfg20', { shift: '', dur: 45 }));
             const bells = getBells(cfg), dur = cfg.dur || 45;
@@ -221,25 +281,41 @@
             const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
             let curDw = -1, seq = 0;
             const dayMap = { 'понедельник': 1, 'дүйсенбі': 1, 'вторник': 2, 'сейсенбі': 2, 'среда': 3, 'сәрсенбі': 3, 'четверг': 4, 'бейсенбі': 4, 'пятница': 5, 'жұма': 5, 'суббота': 6, 'сенбі': 6 };
+            const badLine = /^(дз|домашн|задани|оценк|балл|дневник|расписан|недел|четверт|кабинет|учител|показать|скрыть|скачать|файл|\d+[\.,]\d+|\d+\/\d+)$/i;
+
             for (let i = 0; i < lines.length; i++) {
                 const low = lines[i].toLowerCase();
                 for (const [k, d] of Object.entries(dayMap)) {
-                    if (low.startsWith(k) || low.includes(', ' + k)) { curDw = d; seq = 0; break; }
+                    if (low === k || low.startsWith(k + ' ') || low.startsWith(k + ',') || low.endsWith(' ' + k)) { curDw = d; seq = 0; break; }
                 }
                 const dm = lines[i].match(/^(\d{2}\.\d{2}\.\d{4})/);
                 if (dm) { const d = toDow(dm[1]); if (d >= 1 && d <= 6) { curDw = d; seq = 0; } }
+
                 if (curDw >= 1 && curDw <= 6) {
+                    // Case A: Line has explicit time range "08:30 - 09:15"
+                    const tmRange = lines[i].match(/^(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})$/);
+                    if (tmRange && lines[i + 1] && !badLine.test(lines[i + 1]) && lines[i + 1].length > 2) {
+                        const st = parseHM(tmRange[1]), en = parseHM(tmRange[2]), nm = lines[i + 1];
+                        S.tt[curDw] = S.tt[curDw] || {};
+                        if (!S.tt[curDw][st]) { S.tt[curDw][st] = { st, en, num: ++seq, id: nm, nm, rm: '', man: false }; added++; }
+                        i++; continue;
+                    }
+                    // Case B: Line starts with lesson number "1. Алгебра" or "1 Алгебра"
+                    const numSub = lines[i].match(/^([1-8])[\.\)]\s+([А-ЯӘІҢҒҮҰҚӨҺA-Za-z].{2,45})$/);
+                    if (numSub && !badLine.test(numSub[2])) {
+                        const num = +numSub[1], nm = numSub[2].trim();
+                        const st = bells[num - 1] || addM(bells[0], (num - 1) * (dur + 10)), en = addM(st, dur);
+                        S.tt[curDw] = S.tt[curDw] || {};
+                        if (!S.tt[curDw][st]) { S.tt[curDw][st] = { st, en, num, id: nm, nm, rm: '', man: false }; added++; }
+                        continue;
+                    }
+                    // Case C: Known subject name from grades
                     const matchedSub = subNames.find(sn => sn.toLowerCase() === low || (sn.length > 4 && low.startsWith(sn.toLowerCase())));
                     if (matchedSub) {
                         seq++;
-                        const tmMatch = (lines[i - 1] || '').match(/(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/) || (lines[i + 1] || '').match(/(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/);
-                        const st = tmMatch ? parseHM(tmMatch[1]) : (bells[seq - 1] || addM(bells[0], (seq - 1) * (dur + 10)));
-                        const en = tmMatch ? parseHM(tmMatch[2]) : addM(st, dur);
+                        const st = bells[seq - 1] || addM(bells[0], (seq - 1) * (dur + 10)), en = addM(st, dur);
                         S.tt[curDw] = S.tt[curDw] || {};
-                        if (!S.tt[curDw][st]) {
-                            S.tt[curDw][st] = { st, en, num: seq, id: matchedSub, nm: matchedSub, rm: '', man: false };
-                            added++;
-                        }
+                        if (!S.tt[curDw][st]) { S.tt[curDw][st] = { st, en, num: seq, id: matchedSub, nm: matchedSub, rm: '', man: false }; added++; }
                     }
                 }
             }
@@ -270,10 +346,12 @@
                 }
             } catch {}
             return oF.apply(this, arguments).then(r => {
-                if (u && !isA(u)) r.clone().json().then(j => ingest(u, j)).catch(() => {});
+                if (u && !isA(u)) r.clone().text().then(tx => { if (tx?.[0] === '{' || tx?.[0] === '[') ingest(u, JSON.parse(tx)); }).catch(() => {});
                 return r;
             });
         };
+
+        setTimeout(() => window.__bosReplayPerf?.(), 700);
     }
 
     // --- PIXEL PET SPRITES (12x12) ---
@@ -309,7 +387,6 @@
         const svCfg = () => SS('bos_cfg21', CFG);
         let bgData = '';
 
-        // DRIBBBLE-GRADE HIGH-CONTRAST GRADIENT THEMES (120 FPS)
         const BGS = {
             glass: {
                 n: 'Liquid Glass', l: 0, st: '#060918',
@@ -656,11 +733,11 @@
         }
         function startTour() { clSh(); if (tab !== 'home') goTab('home'); tourIdx = 0; tourEl.classList.add('on'); setTimeout(renderTourStep, 60); }
         function showChangelog(manual) {
-            opSh(`<div class="bet" style="margin-bottom:8px"><b style="font-size:21px">BilimOS ${VER} 💎</b><span class="tg" style="color:var(--ac)">Dribbble UI</span></div>
+            opSh(`<div class="bet" style="margin-bottom:8px"><b style="font-size:21px">BilimOS ${VER} 💎</b><span class="tg" style="color:var(--gr)">Fix</span></div>
                 <div class="cd sp-hero1" style="font-size:13px;line-height:1.55">
-                    <div>🎨 <b>Сочные темы и градиенты:</b> Liquid Glass, Cyber Minimal (dot-grid + acid lime), Aurora и visionOS</div>
-                    <div style="margin-top:6px">📅 <b>Умная подгрузка уроков:</b> не затирает дни + кнопка «Считать» со страницы</div>
-                    <div style="margin-top:6px">⚡ <b>120 FPS:</b> идеальная плавность скролла без лагов</div>
+                    <div>📅 <b>Исправлен парсер уроков:</b> теперь ловит все форматы расписания и дозапрашивает пропущенные ответы дневника</div>
+                    <div style="margin-top:6px">⚡ <b>Кнопка «Считать»</b> работает даже без загруженных оценок</div>
+                    <div style="margin-top:6px">🎨 <b>4 темы Dribbble + 120 FPS</b></div>
                 </div>
                 <button class="bt" id="up-gd" style="margin-bottom:8px">Пройти мини-гид (20 сек) →</button>
                 <button class="b2" id="up-sk" style="width:100%">${manual ? 'Закрыть' : 'Пропустить'}</button>`);
@@ -678,11 +755,12 @@
         else lock(true);
         window.__bosIvs.push(setInterval(() => { if (isBot() || isAuth()) { if (!app.classList.contains('min')) showWeb(sessionStorage.getItem('bos_web') || ''); updFab(); } else if (app.classList.contains('min')) updFab(); }, 1000));
 
-        $('fab-dom').onclick = () => {
+        $('fab-dom').onclick = async () => {
             hap('tap');
+            await window.__bosReplayPerf?.();
             const n = window.__bosScrapeDom?.() || 0;
             updFab();
-            if (n > 0) { openApp(); goTab('sched'); toast(`Считано уроков: ${n}`); }
+            if (countLessons() > 0) { openApp(); goTab('sched'); toast(`Уроков в базе: ${countLessons()}`); }
             else toast('Открой страницу «Дневник» на сайте');
         };
 
@@ -712,6 +790,7 @@
         $('bs').onclick = async () => {
             hap('tap');
             if (isOffline()) return openWeb('https://www.bilimclass.kz/2026/summary-estimates?type=current', 'm');
+            await window.__bosReplayPerf?.();
             const us = window.__bosS.urls || [];
             if (!us.length) return openWeb(base() + '/summary-estimates?type=current', 'm');
             toast('Обновляем...');
@@ -1102,7 +1181,10 @@
 
             if (tab === 'sched') {
                 const dL = lsOf(sD), lv = getLive(), curSh = SHIFTS[CFG.shift] || SHIFTS.s2_1400;
-                $('p-sched').innerHTML = `<div class="cd sp-hero1 bet" style="padding:11px 14px"><b id="ssh" style="font-size:13.5px;color:var(--ac);cursor:pointer">${curSh.n} ▾</b><div class="row" style="gap:6px"><button class="b2" id="sad">+ Урок</button><button class="b2" id="sclr" style="color:var(--mu)">Очистить</button><button class="b2" id="sre" style="color:var(--ac)">Загрузить</button></div></div>
+                $('p-sched').innerHTML = `<div class="cd sp-hero1 bet" style="padding:11px 14px">
+                        <b id="ssh" style="font-size:13px;color:var(--ac);cursor:pointer;white-space:nowrap">${curSh.n} ▾</b>
+                        <div class="row" style="gap:5px"><button class="b2" id="sad" style="padding:8px 9px">+ Урок</button><button class="b2" id="slog" style="padding:8px 9px;color:var(--mu)">Лог</button><button class="b2" id="sre" style="padding:8px 10px;color:var(--ac)">Загрузить</button></div>
+                    </div>
                     <div class="sg" style="margin-bottom:10px">${[1, 2, 3, 4, 5, 6].map(d => `<button class="${sD == d ? 'on' : ''}" data-d="${d}">${DAYS[d]}</button>`).join('')}</div>
                     ${dL.map((l, i) => {
                         const isNow = (lv.m === 'now' && String(lv.dw) === sD && lv.l.st === l.st);
@@ -1122,7 +1204,15 @@
                 drawHw();
                 $('ssh').onclick = () => { const ks = Object.keys(SHIFTS); CFG.shift = ks[(ks.indexOf(CFG.shift || 's2_1400') + 1) % ks.length]; svCfg(); applyShiftAll(); toast('Смена: ' + SHIFTS[CFG.shift].n); render(); updLive(true); };
                 $('sad').onclick = () => openLessonForm(list, null);
-                $('sclr').onclick = () => { window.__bosS.tt = {}; SS('bos_v21', window.__bosS); toast('Расписание очищено'); render(); updLive(true); };
+                $('slog').onclick = () => {
+                    const logs = window.__bosLog || [];
+                    opSh(`<div class="bet" style="margin-bottom:10px"><b style="font-size:18px">Лог парсера (${countLessons()} ур.)</b><button class="cb sp-glass" id="lx">✕</button></div>
+                        <div class="cd sp-glass" style="font-size:11.5px;max-height:45vh;overflow-y:auto">${logs.map(x => `<div style="padding:5px 0;border-bottom:1px solid var(--bd)"><b>[${x.t}]</b> ${esc(x.info)}<br><span style="color:var(--mu)">${esc(x.u)}</span></div>`).join('') || 'Пока пусто — нажми «Загрузить»'}</div>
+                        <div class="g2"><button class="b2" id="lclr" style="color:var(--rd)">Очистить уроки</button><button class="bt" id="lrep">Повторить запрос</button></div>`);
+                    $('lx').onclick = clSh;
+                    $('lclr').onclick = () => { window.__bosS.tt = {}; SS('bos_v21', window.__bosS); clSh(); render(); updLive(true); toast('Очищено'); };
+                    $('lrep').onclick = async () => { const c = await window.__bosReplayPerf?.(); toast(`Повторено запросов: ${c}`); clSh(); render(); };
+                };
                 $('sre').onclick = () => openWeb(base() + '/diary', 'l');
                 if ($('sca')) $('sca').onclick = () => openWeb(base() + '/diary', 'l');
                 $('p-sched').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { sD = b.dataset.d; render(); });
