@@ -21,7 +21,12 @@ public class BilimWidgetProvider extends AppWidgetProvider {
 
     @Override public void onUpdate(Context ctx, AppWidgetManager awm, int[] ids) { updateAll(ctx); }
     @Override public void onAppWidgetOptionsChanged(Context ctx, AppWidgetManager awm, int id, Bundle opt) { updateAll(ctx); }
-    @Override public void onDisabled(Context ctx) { cancelTick(ctx); }
+    @Override public void onDisabled(Context ctx) {
+        try {
+            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            if (am != null) am.cancel(tickPi(ctx));
+        } catch (Exception ignored) {}
+    }
 
     public static void updateAllWidgets(Context ctx) { updateAll(ctx); }
 
@@ -37,13 +42,6 @@ public class BilimWidgetProvider extends AppWidgetProvider {
             if (am == null) return;
             long trig = System.currentTimeMillis() + Math.max(60_000L, Math.min(delayMs, 30 * 60_000L));
             am.set(AlarmManager.RTC, trig, tickPi(ctx));
-        } catch (Exception ignored) {}
-    }
-
-    private static void cancelTick(Context ctx) {
-        try {
-            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
-            if (am != null) am.cancel(tickPi(ctx));
         } catch (Exception ignored) {}
     }
 
