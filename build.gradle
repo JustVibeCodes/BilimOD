@@ -1,26 +1,48 @@
-plugins {
-    id 'com.android.application' version '8.2.2'
-}
+name: Build BilimOS APK
 
-android {
-    namespace 'com.bilim.mod'
-    compileSdk 34
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
 
-    defaultConfig {
-        applicationId "com.bilim.mod"
-        minSdk 26
-        targetSdk 34
-        versionCode 18
-        versionName "18.0"
-    }
+permissions:
+  contents: write
 
-    buildTypes {
-        release {
-            minifyEnabled false
-        }
-    }
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Fixed Debug Keystore
+        run: |
+          mkdir -p ~/.android
+          rm -f ~/.android/debug.keystore
+          keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -startdate "2025/01/01 00:00:00" -dname "CN=BilimOS,O=Amirchekih,C=KZ"
+
+      - name: Build Debug APK
+        run: |
+          if [ -f "./gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
+          find . -path "*/outputs/apk/debug/*.apk" -exec cp {} BilimOS-v18.apk \;
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BilimOS-APK
+          path: BilimOS-v18.apk
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v18.0
+          name: BilimOS v18.0
+          files: BilimOS-v18.apk
