@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.*;
 import android.graphics.*;
 import android.os.*;
+import android.view.View;
 import android.widget.RemoteViews;
 import org.json.*;
 import java.util.*;
@@ -210,7 +211,8 @@ public class BilimWidgetProvider extends AppWidgetProvider {
                 rv.setTextColor(R.id.w_sub, muCol);
                 rv.setTextViewText(R.id.w_time, time);
                 rv.setTextColor(R.id.w_time, acCol);
-                rv.setTextViewText(R.id.w_avg, showAvg ? avg : "");
+                rv.setViewVisibility(R.id.w_avg, showAvg ? View.VISIBLE : View.GONE);
+                rv.setTextViewText(R.id.w_avg, avg);
                 rv.setOnClickPendingIntent(R.id.w_root, pi);
                 awm.updateAppWidget(id, rv);
             }
