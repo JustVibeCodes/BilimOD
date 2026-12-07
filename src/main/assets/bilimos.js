@@ -1,6 +1,6 @@
 (function () {
     'use strict';
-    const VER = '2.0 // Cullinan';
+    const VER = '2.0.1 // Cullinan';
     const LS = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
     const SS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -107,11 +107,11 @@
         return g;
     };
 
-    // --- NETWORK INTERCEPTOR ---
+    // --- NETWORK INTERCEPTOR (FIXED SCHEDULE PARSER) ---
     if (!window.__bosH21) {
         window.__bosH21 = true;
         window.__bosAuth = null;
-        window.__bosS = Object.assign({ sub: {}, mk: {}, meta: {}, tt: {}, urls: [] }, LS('bos_v21', LS('bos_v20', LS('bos_v19', LS('bos_v17', {})))));
+        window.__bosS = Object.assign({ sub: {}, mk: {}, meta: {}, tt: {}, urls: [] }, LS('bos_v21', LS('bos_v20', LS('bos_v19', LS('bos_v18', LS('bos_v17', {}))))));
         ['sub', 'mk', 'meta', 'tt'].forEach(k => { if (!window.__bosS[k]) window.__bosS[k] = {}; });
 
         let svT = null, rtT = null, gM = false, gL = 0, gC = 0;
@@ -123,11 +123,11 @@
                 const gm = gM, gl = gL, gc = gC; gM = false; gL = 0; gC = 0;
                 window.__bosData?.(gm, gl > 0, gc);
                 const wm = sessionStorage.getItem('bos_web');
-                if ((wm === 'm' && gm) || (wm === 'l' && gl >= 2)) {
+                if ((wm === 'm' && gm) || (wm === 'l' && gl >= 1)) {
                     clearTimeout(rtT);
-                    rtT = setTimeout(() => { sessionStorage.removeItem('bos_web'); window.__bosRet?.(wm); }, 1050);
+                    rtT = setTimeout(() => { sessionStorage.removeItem('bos_web'); window.__bosRet?.(wm); }, 950);
                 }
-            }, 120);
+            }, 140);
         };
 
         function ingest(u, res) {
@@ -136,7 +136,7 @@
             const bells = getBells(cfg), dur = cfg.dur || 45;
             let ch = false, m = false, lCnt = 0, coins = 0;
 
-            if ((u.includes('/diary') || u.includes('/schedule')) && u.startsWith('http') && !S.urls.includes(u)) {
+            if ((u.includes('/diary') || u.includes('/schedule') || u.includes('/timetable')) && u.startsWith('http') && !S.urls.includes(u)) {
                 S.urls.push(u); if (S.urls.length > 20) S.urls.shift();
             }
             const data = res.data !== undefined ? res.data : res, urlQ = qOf('', u), defQ = urlQ || curQNow();
@@ -175,7 +175,8 @@
                     S.mk[k] = r; ch = m = true;
                 });
             }
-            if ((u.includes('/diary') || u.includes('/schedule') || u.includes('/lesson')) && !u.includes('/diary/quarter') && !u.includes('/subjects') && !u.includes('/summary') && !u.includes('cdn-cgi')) {
+            // Broad schedule capture (same as working v17.0, minus auth/news)
+            if (!u.includes('/diary/quarter') && !u.includes('/subjects') && !u.includes('/summary') && !u.includes('cdn-cgi') && !u.includes('/auth') && !u.includes('/login') && !u.includes('/news')) {
                 const batch = {}, seq = {};
                 const walk = (n, pD, pW) => {
                     if (!n || typeof n !== 'object') return;
@@ -270,39 +271,39 @@
         const svCfg = () => SS('bos_cfg21', CFG);
         let bgData = '';
 
-        // 4 DISTINCT GRADIENT THEMES
+        // 4 120FPS-OPTIMIZED GRADIENT THEMES (zero heavy backdrop-filter on scroll)
         const BGS = {
             glass: {
-                n: 'Liquid Glass', l: 0, st: '#03050C', blur: '24px',
-                bgGrad: 'radial-gradient(circle at 12% 10%, rgba(59,130,246,0.22), transparent 44%), radial-gradient(circle at 88% 85%, rgba(99,102,241,0.22), transparent 48%), #03050C',
-                s1: 'linear-gradient(155deg, rgba(28,34,56,0.66), rgba(14,17,28,0.74))',
-                s2: 'rgba(34,42,68,0.75)', s3: 'rgba(54,66,102,0.82)',
-                bd: 'rgba(255,255,255,0.12)', sp: 'rgba(255,255,255,0.32)',
-                tx: '#F8FAFC', mu: '#94A3B8', o1: '#3B82F6', o2: '#6366F1', rad: '24px'
+                n: 'Liquid Glass', l: 0, st: '#040712',
+                bgGrad: 'radial-gradient(circle at 12% 8%, #152852 0%, #040712 48%), radial-gradient(circle at 88% 90%, #1E1B4B 0%, #040712 52%), #040712',
+                s1: 'linear-gradient(155deg, rgba(30,38,64,0.88), rgba(14,18,32,0.92))',
+                s2: 'rgba(34,42,68,0.90)', s3: 'rgba(54,66,102,0.92)',
+                bd: 'rgba(255,255,255,0.10)', sp: 'rgba(255,255,255,0.26)',
+                tx: '#F8FAFC', mu: '#94A3B8', rad: '24px'
             },
             cyber: {
-                n: 'Cyber Minimal', l: 0, st: '#000000', blur: '0px',
-                bgGrad: 'linear-gradient(180deg, #000000 0%, #05070B 100%)',
-                s1: 'linear-gradient(160deg, #0B0E14, #06080C)',
+                n: 'Cyber Minimal', l: 0, st: '#000000',
+                bgGrad: 'linear-gradient(180deg, #000000 0%, #060910 100%)',
+                s1: 'linear-gradient(160deg, #0C1018, #06080D)',
                 s2: '#111622', s3: '#1D263B',
-                bd: 'rgba(34,211,238,0.24)', sp: 'rgba(34,211,238,0.65)',
-                tx: '#F1F5F9', mu: '#64748B', o1: '#06B6D4', o2: '#F43F5E', rad: '14px'
+                bd: 'rgba(34,211,238,0.24)', sp: 'rgba(34,211,238,0.62)',
+                tx: '#F1F5F9', mu: '#64748B', rad: '14px'
             },
             aurora: {
-                n: 'Aurora', l: 0, st: '#030D0D', blur: '26px',
-                bgGrad: 'radial-gradient(circle at 15% 18%, rgba(16,185,129,0.26), transparent 46%), radial-gradient(circle at 85% 28%, rgba(139,92,246,0.26), transparent 48%), radial-gradient(circle at 50% 92%, rgba(6,182,212,0.22), transparent 50%), #030D0D',
-                s1: 'linear-gradient(150deg, rgba(16,44,42,0.64), rgba(14,22,38,0.72))',
-                s2: 'rgba(22,60,58,0.72)', s3: 'rgba(36,88,84,0.8)',
-                bd: 'rgba(110,231,183,0.18)', sp: 'rgba(167,243,208,0.36)',
-                tx: '#ECFDF5', mu: '#6EE7B7', o1: '#10B981', o2: '#8B5CF6', rad: '26px'
+                n: 'Aurora', l: 0, st: '#030E0E',
+                bgGrad: 'radial-gradient(circle at 12% 14%, #0B3B33 0%, transparent 48%), radial-gradient(circle at 88% 24%, #26174A 0%, transparent 50%), radial-gradient(circle at 50% 94%, #083344 0%, #030E0E 55%), #030E0E',
+                s1: 'linear-gradient(150deg, rgba(16,46,44,0.86), rgba(14,22,38,0.92))',
+                s2: 'rgba(22,60,58,0.88)', s3: 'rgba(36,88,84,0.92)',
+                bd: 'rgba(110,231,183,0.16)', sp: 'rgba(167,243,208,0.34)',
+                tx: '#ECFDF5', mu: '#6EE7B7', rad: '26px'
             },
             vision: {
-                n: 'visionOS', l: 1, st: '#E6ECF7', blur: '26px',
-                bgGrad: 'radial-gradient(circle at 18% 12%, rgba(59,130,246,0.16), transparent 46%), radial-gradient(circle at 82% 84%, rgba(168,85,247,0.14), transparent 48%), #E6ECF7',
-                s1: 'linear-gradient(155deg, rgba(255,255,255,0.82), rgba(242,246,253,0.72))',
-                s2: 'rgba(232,238,250,0.85)', s3: 'rgba(203,213,225,0.9)',
-                bd: 'rgba(15,23,42,0.08)', sp: 'rgba(255,255,255,0.98)',
-                tx: '#0F172A', mu: '#475569', o1: '#3B82F6', o2: '#A855F7', rad: '24px'
+                n: 'visionOS', l: 1, st: '#E6ECF7',
+                bgGrad: 'radial-gradient(circle at 15% 10%, #DBEAFE 0%, transparent 50%), radial-gradient(circle at 85% 88%, #EDE9FE 0%, #E6ECF7 55%), #E6ECF7',
+                s1: 'linear-gradient(155deg, rgba(255,255,255,0.95), rgba(242,246,253,0.90))',
+                s2: 'rgba(232,238,250,0.94)', s3: 'rgba(203,213,225,0.96)',
+                bd: 'rgba(15,23,42,0.08)', sp: '#FFFFFF',
+                tx: '#0F172A', mu: '#475569', rad: '24px'
             }
         };
         const WSTYLES = { oled: 'OLED', midnight: 'Синий', emerald: 'Изумруд', nothing: 'Nothing', light: 'Светлый' };
@@ -338,37 +339,31 @@
 
         root.innerHTML = `<style id="bos-vars"></style><style>
             *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Google Sans",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
-            @keyframes fadeUp{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
-            @keyframes slideUp{from{transform:translateY(100%)}to{transform:none}}
-            @keyframes pulse{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.38);opacity:1}}
-            @keyframes floatOrb{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(22px,-18px) scale(1.12)}}
-            @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
-            @keyframes glowRing{0%,100%{box-shadow:0 0 0 9999px rgba(0,0,0,.76),0 0 20px 2px var(--ac)}50%{box-shadow:0 0 0 9999px rgba(0,0,0,.76),0 0 34px 6px var(--ac)}}
-            #app{position:fixed;inset:0;width:100%;height:100%;background:var(--bg);background-size:cover;background-position:center;color:var(--tx);display:flex;flex-direction:column;font-variant-numeric:tabular-nums;pointer-events:auto;overflow:hidden;transition:background .4s ease}
-            #app.img::before{content:'';position:absolute;inset:0;background:rgba(0,0,0,.58);backdrop-filter:blur(6px);pointer-events:none;z-index:0}
+            @keyframes slideUp{from{transform:translate3d(0,100%,0)}to{transform:translate3d(0,0,0)}}
+            @keyframes bob{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-5px,0)}}
+            #app{position:fixed;inset:0;width:100%;height:100%;background:var(--bg);background-size:cover;background-position:center;color:var(--tx);display:flex;flex-direction:column;font-variant-numeric:tabular-nums;pointer-events:auto;overflow:hidden}
+            #app.img::before{content:'';position:absolute;inset:0;background:rgba(0,0,0,.62);pointer-events:none;z-index:0}
             #app.min{display:none}
-            .orb{position:fixed;border-radius:50%;filter:blur(75px);opacity:.36;pointer-events:none;z-index:0;transition:background .8s ease;animation:floatOrb 10s ease-in-out infinite}
-            .o1{width:260px;height:260px;background:var(--o1);top:-70px;right:-60px}
-            .o2{width:240px;height:240px;background:var(--o2);bottom:60px;left:-80px;animation-delay:-5s}
-            #app>*:not(.orb){position:relative;z-index:1}
-            .sp-glass{background:var(--s1);backdrop-filter:blur(var(--blur)) saturate(160%);-webkit-backdrop-filter:blur(var(--blur)) saturate(160%);border:1px solid var(--bd);border-top-color:var(--sp);border-left-color:var(--sp);box-shadow:0 12px 32px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.12);transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s,border-color .22s}
+            #app>*{position:relative;z-index:1}
+            /* FAST 120FPS SPATIAL GLASS (no backdrop-filter inside scroll) */
+            .sp-glass{background:var(--s1);border:1px solid var(--bd);border-top-color:var(--sp);border-left-color:var(--sp);box-shadow:0 6px 18px rgba(0,0,0,.22);contain:layout style paint;transition:transform .12s ease-out}
+            .sp-tap:active{transform:scale3d(.97,.97,1)}
             #isl{position:fixed;top:10px;left:50%;transform:translate3d(-50%,0,0);border-radius:99px;padding:6px 15px;font-size:11.5px;font-weight:800;display:flex;align-items:center;gap:8px;z-index:20;white-space:nowrap;pointer-events:auto;cursor:pointer}
-            #isl:active{transform:translate3d(-50%,0,0) scale(.94)}
-            .id{width:7px;height:7px;border-radius:50%;background:var(--gr);animation:pulse 2s infinite}
-            #fab{position:fixed;bottom:16px;left:14px;right:14px;background:linear-gradient(135deg,var(--ac),#6366F1);color:#fff;border:1px solid rgba(255,255,255,.32);border-radius:var(--rad);padding:14px 16px;font:800 13px inherit;display:none;align-items:center;justify-content:space-between;z-index:15;pointer-events:auto;box-shadow:0 10px 30px var(--ag)}
+            #isl:active{transform:translate3d(-50%,0,0) scale3d(.95,.95,1)}
+            .id{width:7px;height:7px;border-radius:50%;background:var(--gr)}
+            #fab{position:fixed;bottom:16px;left:14px;right:14px;background:linear-gradient(135deg,var(--ac),#6366F1);color:#fff;border:1px solid rgba(255,255,255,.32);border-radius:var(--rad);padding:14px 16px;font:800 13px inherit;display:none;align-items:center;justify-content:space-between;z-index:15;pointer-events:auto;box-shadow:0 8px 20px var(--ag)}
             #fab.on{display:flex}
             .hd{padding:44px 16px 8px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
-            .ht{font-size:25px;font-weight:900;letter-spacing:-.6px;color:var(--tx)}
+            .ht{font-size:25px;font-weight:900;letter-spacing:-.5px;color:var(--tx)}
             .cb{height:36px;padding:0 11px;border-radius:calc(var(--rad) * .6);color:var(--tx);display:inline-flex;align-items:center;justify-content:center;gap:5px;font:700 13px inherit}
-            .cb:active,.bt:active,.b2:active{transform:scale(.95)}
+            .cb:active,.bt:active,.b2:active{transform:scale3d(.95,.95,1)}
             .qb{display:flex;gap:5px;padding:0 14px 8px;flex-shrink:0}
-            .qb button{flex:1;background:var(--s2);border:1px solid var(--bd);color:var(--mu);padding:7px 0;border-radius:calc(var(--rad) * .6);font:800 11.5px inherit;transition:all .2s}
-            .qb button.on{background:linear-gradient(135deg,var(--ac),#6366F1);color:#fff;border-color:rgba(255,255,255,.35);box-shadow:0 6px 18px var(--ag)}
-            .mn{flex:1;min-height:0;overflow-y:auto;padding:2px 14px 18px;-webkit-overflow-scrolling:touch}
-            .pg{display:none}.pg.on{display:block;animation:fadeUp .28s cubic-bezier(.22,1,.36,1)}
-            /* ASYMMETRIC BENTO GRID */
+            .qb button{flex:1;background:var(--s2);border:1px solid var(--bd);color:var(--mu);padding:7px 0;border-radius:calc(var(--rad) * .6);font:800 11.5px inherit}
+            .qb button.on{background:linear-gradient(135deg,var(--ac),#6366F1);color:#fff;border-color:rgba(255,255,255,.35)}
+            .mn{flex:1;min-height:0;overflow-y:auto;padding:2px 14px 18px;-webkit-overflow-scrolling:touch;will-change:scroll-position}
+            .pg{display:none}.pg.on{display:block}
             .bento-grid{display:grid;grid-template-columns:1.18fr .82fr;gap:9px;margin-bottom:9px}
-            .btile{border-radius:var(--rad);padding:13px 14px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;will-change:transform}
+            .btile{border-radius:var(--rad);padding:13px 14px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between}
             .btile.tall{grid-row:span 2;min-height:208px}
             .b-lbl{font-size:9.5px;font-weight:800;letter-spacing:.75px;text-transform:uppercase;color:var(--mu);display:flex;align-items:center;justify-content:space-between;gap:4px}
             .cd{border-radius:var(--rad);padding:14px 15px;margin:0 0 10px}
@@ -376,44 +371,42 @@
             .g2{display:grid;grid-template-columns:1fr 1fr;gap:9px}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.g5{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
             .sl{font-size:10.5px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--mu);margin:13px 4px 7px;display:flex;justify-content:space-between}
             .sg{background:var(--s2);border:1px solid var(--bd);border-radius:calc(var(--rad) * .62);padding:3px;display:flex;gap:3px}
-            .sg button{flex:1;background:0;border:0;color:var(--mu);padding:6px 2px;border-radius:calc(var(--rad) * .48);font:800 11px inherit;transition:all .18s}
-            .sg button.on{background:var(--s3);color:var(--tx);box-shadow:0 2px 8px rgba(0,0,0,.22)}
+            .sg button{flex:1;background:0;border:0;color:var(--mu);padding:6px 2px;border-radius:calc(var(--rad) * .48);font:800 11px inherit}
+            .sg button.on{background:var(--s3);color:var(--tx)}
             .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
-            .chip{background:var(--s2);border:1px solid var(--bd);color:var(--mu);padding:6px 12px;border-radius:99px;font:800 11.5px inherit;white-space:nowrap;transition:all .16s}
+            .chip{background:var(--s2);border:1px solid var(--bd);color:var(--mu);padding:6px 12px;border-radius:99px;font:800 11.5px inherit;white-space:nowrap}
             .chip.on{background:var(--as);color:var(--ac);border-color:var(--ac)}
             .tg{display:inline-block;font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:8px;background:var(--s2);color:var(--mu);margin:2px 4px 0 0}
             .ch{display:inline-flex;align-items:center;font-size:11px;font-weight:800;padding:4px 9px;border-radius:9px;margin:3px 4px 0 0;background:var(--s2);color:var(--tx)}
             .pill{min-width:36px;height:36px;border-radius:calc(var(--rad) * .55);display:inline-flex;align-items:center;justify-content:center;font-size:16px;font-weight:900;flex-shrink:0}
-            .br{height:6px;background:var(--s3);border-radius:99px;overflow:hidden;margin-top:7px}.br i{display:block;height:100%;border-radius:99px;transition:width .3s ease}
+            .br{height:6px;background:var(--s3);border-radius:99px;overflow:hidden;margin-top:7px}.br i{display:block;height:100%;border-radius:99px}
             .dkw{flex-shrink:0;padding:6px 14px 12px}
             .dk{width:100%;border-radius:calc(var(--rad) + 4px);padding:5px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
-            .dk button{width:100%;background:0;border:0;color:var(--mu);padding:8px 2px;border-radius:var(--rad);font:800 10px inherit;display:flex;flex-direction:column;align-items:center;gap:3px;position:relative;transition:all .2s}
-            .dk button svg{width:20px;height:20px;transition:transform .2s}
-            .dk button.on{background:var(--as);color:var(--ac);box-shadow:inset 0 0 0 1px var(--sp),0 4px 14px var(--as)}
-            .dk button.on svg{transform:scale(1.12)}
+            .dk button{width:100%;background:0;border:0;color:var(--mu);padding:8px 2px;border-radius:var(--rad);font:800 10px inherit;display:flex;flex-direction:column;align-items:center;gap:3px;position:relative}
+            .dk button svg{width:20px;height:20px}
+            .dk button.on{background:var(--as);color:var(--ac);box-shadow:inset 0 0 0 1px var(--sp)}
             .dk-bdg{position:absolute;top:5px;right:24%;background:var(--or);color:#000;font-size:9px;font-weight:900;padding:1px 5px;border-radius:99px}
-            #shbg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.66);backdrop-filter:blur(8px);z-index:30;align-items:flex-end;pointer-events:auto}
+            #shbg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:30;align-items:flex-end;pointer-events:auto}
             #shbg.on{display:flex}
-            .sh{width:100%;max-height:90vh;overflow-y:auto;background:var(--s1);backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%);color:var(--tx);border-top:1px solid var(--sp);border-radius:30px 30px 0 0;padding:10px 16px 34px;animation:slideUp .24s cubic-bezier(.22,1,.36,1)}
+            .sh{width:100%;max-height:90vh;overflow-y:auto;background:var(--s1);color:var(--tx);border-top:1px solid var(--sp);border-radius:30px 30px 0 0;padding:10px 16px 34px;animation:slideUp .18s ease-out}
             .sh-bar{width:42px;height:4px;border-radius:99px;background:var(--s3);margin:0 auto 12px}
-            .bt{width:100%;background:linear-gradient(135deg,var(--ac),#6366F1);color:#fff;border:1px solid rgba(255,255,255,.28);padding:13px;border-radius:calc(var(--rad) * .7);font:800 13.5px inherit;box-shadow:0 8px 22px var(--ag);transition:transform .14s}
-            .b2{background:var(--s2);border:1px solid var(--bd);border-top-color:var(--sp);color:var(--tx);padding:10px 11px;border-radius:calc(var(--rad) * .6);font:700 12px inherit;transition:all .14s}
+            .bt{width:100%;background:linear-gradient(135deg,var(--ac),#6366F1);color:#fff;border:1px solid rgba(255,255,255,.28);padding:13px;border-radius:calc(var(--rad) * .7);font:800 13.5px inherit}
+            .b2{background:var(--s2);border:1px solid var(--bd);border-top-color:var(--sp);color:var(--tx);padding:10px 11px;border-radius:calc(var(--rad) * .6);font:700 12px inherit}
             .ip{width:100%;background:var(--s2);border:1px solid var(--bd);color:var(--tx);padding:11px 12px;border-radius:calc(var(--rad) * .6);font:600 13px inherit;outline:0}
-            .sw{width:46px;height:26px;border-radius:99px;background:var(--s3);position:relative;flex-shrink:0;transition:background .2s}.sw.on{background:var(--gr);box-shadow:0 0 12px rgba(16,185,129,.45)}
-            .sw:after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s cubic-bezier(.22,1,.36,1)}.sw.on:after{transform:translateX(20px)}
-            .pet-stage{width:152px;height:152px;margin:6px auto 10px;border-radius:var(--rad);background:radial-gradient(circle at 50% 40%,var(--as),var(--s2));border:1px solid var(--sp);box-shadow:inset 0 0 24px var(--as),0 10px 26px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;overflow:hidden}
+            .sw{width:46px;height:26px;border-radius:99px;background:var(--s3);position:relative;flex-shrink:0}.sw.on{background:var(--gr)}
+            .sw:after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .16s ease-out}.sw.on:after{transform:translate3d(20px,0,0)}
+            .pet-stage{width:152px;height:152px;margin:6px auto 10px;border-radius:var(--rad);background:radial-gradient(circle at 50% 40%,var(--as),var(--s2));border:1px solid var(--sp);display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;overflow:hidden}
             #pet-cv{width:132px;height:132px;image-rendering:pixelated;image-rendering:crisp-edges}
             .dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:4px}
             #tour{display:none;position:fixed;inset:0;z-index:45;pointer-events:auto}
             #tour.on{display:block}
-            #t-spot{position:fixed;border-radius:20px;border:2px solid var(--ac);animation:glowRing 1.8s infinite;transition:all .32s cubic-bezier(.22,1,.36,1);pointer-events:none}
-            #t-card{position:fixed;left:16px;right:16px;background:var(--s1);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid var(--sp);border-radius:24px;padding:15px 16px;color:var(--tx);box-shadow:0 14px 40px rgba(0,0,0,.55),0 0 24px var(--as);transition:all .28s cubic-bezier(.22,1,.36,1)}
-            #t-arr{position:absolute;font-size:18px;color:var(--ac);line-height:1;animation:bob 1.1s ease-in-out infinite;text-shadow:0 0 10px var(--ac)}
+            #t-spot{position:fixed;border-radius:20px;border:2px solid var(--ac);box-shadow:0 0 0 9999px rgba(0,0,0,.78);transition:all .22s ease-out;pointer-events:none}
+            #t-card{position:fixed;left:16px;right:16px;background:var(--s1);border:1px solid var(--sp);border-radius:24px;padding:15px 16px;color:var(--tx);box-shadow:0 12px 32px rgba(0,0,0,.55)}
+            #t-arr{position:absolute;font-size:18px;color:var(--ac);line-height:1;animation:bob 1.1s ease-in-out infinite}
         </style>
         <div id="isl" class="sp-glass"><span class="id"></span><span id="it">${VER}</span></div>
         <button id="fab"><span id="fi">Ждём данные...</span><span>← В BilimOS</span></button>
         <div id="app">
-            <div class="orb o1" id="orb1"></div><div class="orb o2" id="orb2"></div>
             <div class="hd"><div class="ht" id="ht">Cullinan Hub</div>
             <div class="row" style="gap:6px"><button class="cb sp-glass" id="bfoc">⏱</button><button class="cb sp-glass" id="bs">↻</button><button class="cb sp-glass" id="bc">⚙</button></div></div>
             <div class="qb" id="qb"><button data-q="1">1 ч.</button><button data-q="2">2 ч.</button><button data-q="3">3 ч.</button><button data-q="4">4 ч.</button><button data-q="all">Год</button></div>
@@ -431,25 +424,6 @@
         const app = $('app'), fab = $('fab'), shBg = $('shbg'), tourEl = $('tour');
         shBg.onclick = e => { if (e.target === shBg) clSh(); };
 
-        // Spatial 3D press-tilt physics
-        const bindSpatialTilt = scope => {
-            scope.querySelectorAll('[data-tilt]').forEach(el => {
-                const move = e => {
-                    const pt = e.touches ? e.touches[0] : e;
-                    const r = el.getBoundingClientRect();
-                    const x = (pt.clientX - r.left) / r.width - 0.5;
-                    const y = (pt.clientY - r.top) / r.height - 0.5;
-                    el.style.transform = `perspective(700px) rotateX(${(-y * 9).toFixed(1)}deg) rotateY(${(x * 9).toFixed(1)}deg) scale(0.975)`;
-                };
-                const reset = () => { el.style.transform = ''; };
-                el.onpointerdown = move;
-                el.onpointermove = e => { if (e.pressure > 0 || e.buttons > 0) move(e); };
-                el.onpointerup = reset;
-                el.onpointercancel = reset;
-                el.onpointerleave = reset;
-            });
-        };
-
         let iTm = null, iMsg = '';
         const toast = m => { iMsg = m; updLive(true); clearTimeout(iTm); iTm = setTimeout(() => { iMsg = ''; updLive(true); }, 2300); };
         const opSh = h => { $('sh').innerHTML = `<div class="sh-bar"></div>` + h; shBg.classList.add('on'); };
@@ -458,7 +432,7 @@
 
         function applyStyle() {
             const b = BGS[CFG.bg] || BGS.glass, a = CFG.ac || '#3B82F6';
-            $('bos-vars').textContent = `:host,#app,#isl,#fab,#shbg,#tour{--bg:${bgData ? `url(${bgData})` : b.bgGrad};--s1:${b.s1};--s2:${b.s2};--s3:${b.s3};--bd:${b.bd};--sp:${b.sp};--tx:${b.tx};--mu:${b.mu};--o1:${b.o1};--o2:${b.o2};--blur:${b.blur};--rad:${b.rad};--ac:${a};--as:${rgba(a, .18)};--ag:${rgba(a, .42)};--gr:#10B981;--or:#F59E0B;--rd:#EF4444}`;
+            $('bos-vars').textContent = `:host,#app,#isl,#fab,#shbg,#tour{--bg:${bgData ? `url(${bgData})` : b.bgGrad};--s1:${b.s1};--s2:${b.s2};--s3:${b.s3};--bd:${b.bd};--sp:${b.sp};--tx:${b.tx};--mu:${b.mu};--rad:${b.rad};--ac:${a};--as:${rgba(a, .18)};--ag:${rgba(a, .38)};--gr:#10B981;--or:#F59E0B;--rd:#EF4444}`;
             app.classList.toggle('img', !!bgData);
             window.BilimNative?.setStatusBar?.(bgData ? '#000000' : b.st, !bgData && !!b.l);
             window.BilimNative?.setHaptics?.(!!CFG.hap);
@@ -476,9 +450,9 @@
 
         let tab = 'home', sQ = String(curQNow()), sD = String(todayDow()), hDay = 'today', gQ = '', gF = 'all', lastSt = { avg: '—', c5: 0, c4: 0, gpa: '—' };
 
-        // --- PIXEL PET CANVAS LOOP ---
-        let petRaf = null, petJump = 0, petHearts = [];
-        const stopPetLoop = () => { if (petRaf) { cancelAnimationFrame(petRaf); petRaf = null; } };
+        // --- THROTTLED PIXEL PET CANVAS (20 FPS, ZERO CPU DRAIN) ---
+        let petIv = null, petJump = 0, petHearts = [];
+        const stopPetLoop = () => { if (petIv) { clearInterval(petIv); petIv = null; } };
         function startPetCanvas(p) {
             stopPetLoop();
             const cv = $('pet-cv'); if (!cv) return;
@@ -489,8 +463,8 @@
             const draw = () => {
                 if (!cv.isConnected) { stopPetLoop(); return; }
                 t++; ctx.clearRect(0, 0, 120, 120);
-                const fr = sp.f[Math.floor(t / 28) % 2], blink = (t % 170) < 7;
-                if (petJump > 0) petJump -= 0.7;
+                const fr = sp.f[Math.floor(t / 10) % 2], blink = (t % 60) < 3;
+                if (petJump > 0) petJump = Math.max(0, petJump - 1.4);
                 const jy = Math.round(Math.sin(Math.min(1, petJump / 10) * Math.PI) * 14);
                 const px = 8, ox = 12, oy = 18 - jy;
 
@@ -507,7 +481,7 @@
                         ctx.fillRect(ox + x * px, oy + y * px, px, px);
                     }
                 }
-                if (p.h < 35 && Math.floor(t / 15) % 2 === 0) {
+                if (p.h < 35 && Math.floor(t / 6) % 2 === 0) {
                     ctx.fillStyle = '#38BDF8'; ctx.fillRect(ox + 9 * px, oy + 3 * px, 4, 8);
                 }
                 if (p.g === 'v') {
@@ -523,21 +497,21 @@
                     ctx.fillStyle = '#22D3EE'; ctx.fillRect(ox + 2 * px, oy - 4, 8 * px, 4);
                     ctx.fillRect(ox + 2, oy + 3 * px, px, 3 * px); ctx.fillRect(ox + 11 * px - 2, oy + 3 * px, px, 3 * px);
                 } else if (p.g === 'bolt') {
-                    const ang = t * 0.08; ctx.fillStyle = '#FACC15';
+                    const ang = t * 0.22; ctx.fillStyle = '#FACC15';
                     ctx.fillRect(Math.round(60 + Math.cos(ang) * 46), Math.round(56 + Math.sin(ang) * 38), 6, 6);
                     ctx.fillRect(Math.round(60 + Math.cos(ang + 3.14) * 46), Math.round(56 + Math.sin(ang + 3.14) * 38), 6, 6);
                 }
                 petHearts = petHearts.filter(h => h.a > 0);
                 petHearts.forEach(h => {
-                    h.y -= 1.2; h.a -= 0.025;
+                    h.y -= 2.5; h.a -= 0.06;
                     ctx.fillStyle = `rgba(244,63,94,${Math.max(0, h.a)})`;
                     const hx = Math.round(h.x), hy = Math.round(h.y);
                     ctx.fillRect(hx, hy, 4, 4); ctx.fillRect(hx + 6, hy, 4, 4);
                     ctx.fillRect(hx, hy + 4, 10, 4); ctx.fillRect(hx + 3, hy + 8, 4, 4);
                 });
-                petRaf = requestAnimationFrame(draw);
             };
-            petRaf = requestAnimationFrame(draw);
+            draw();
+            petIv = setInterval(draw, 50);
         }
 
         // --- FOCUS TIMER ---
@@ -603,7 +577,7 @@
             $('sh').querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { CFG.shift = b.dataset.pick; svCfg(); applyShiftAll(); clSh(); render(); updLive(true); });
         }
 
-        // --- UPDATE LOG + INTERACTIVE SPOTLIGHT TOUR ---
+        // --- UPDATE LOG + INTERACTIVE TOUR ---
         const TOUR = [
             { q: '#isl', t: 'Живой островок ✨', d: 'Показывает сколько минут осталось до звонка. Нажми прямо на него, чтобы запустить Фокус-таймер.', pos: 'bot' },
             { q: '#qb', t: 'Четверти и Год', d: 'Переключай четверти в один тап. Годовой балл считается честно по правилам РК.', pos: 'bot' },
@@ -633,12 +607,12 @@
         }
         function startTour() { clSh(); if (tab !== 'home') goTab('home'); tourIdx = 0; tourEl.classList.add('on'); setTimeout(renderTourStep, 60); }
         function showChangelog(manual) {
-            opSh(`<div class="bet" style="margin-bottom:8px"><b style="font-size:21px">BilimOS ${VER} 💎</b><span class="tg" style="color:var(--ac)">Major</span></div>
+            opSh(`<div class="bet" style="margin-bottom:8px"><b style="font-size:21px">BilimOS ${VER} 💎</b><span class="tg" style="color:var(--gr)">120 FPS Fix</span></div>
                 <div class="cd sp-glass" style="font-size:13px;line-height:1.55">
-                    <div>🧊 <b>Spatial Bento UI:</b> асимметричная сетка, 3D-наклон плиток и 4 градиентные темы (Liquid Glass, Cyber Minimal, Aurora, visionOS)</div>
-                    <div style="margin-top:6px">👾 <b>Пиксельный питомец:</b> 4 эволюции, анимации, гардероб и сердечки по тапу</div>
-                    <div style="margin-top:6px">📊 <b>GPA Donut-чарт</b> на главной + быстрые фильтры предметов и прогноз следующего урока</div>
-                    <div style="margin-top:6px">⏱ <b>Фокус-таймер</b>, свои звонки, дедлайны ДЗ и бэкап</div>
+                    <div>⚡ <b>Стабильные 120 FPS:</b> убраны тяжелые блюры в скролле и дергания интерфейса</div>
+                    <div style="margin-top:6px">📅 <b>Расписание починено:</b> снова ловит уроки с любых страниц дневника</div>
+                    <div style="margin-top:6px">🎨 <b>4 темы + Spatial Bento:</b> Liquid Glass, Cyber Minimal, Aurora, visionOS</div>
+                    <div style="margin-top:6px">👾 <b>Пиксельный питомец</b>, GPA-чарт, Фокус-таймер и бэкап</div>
                 </div>
                 <button class="bt" id="up-gd" style="margin-bottom:8px">Пройти мини-гид (20 сек) →</button>
                 <button class="b2" id="up-sk" style="width:100%">${manual ? 'Закрыть' : 'Пропустить'}</button>`);
@@ -654,7 +628,7 @@
 
         if (!isOffline() && (sessionStorage.getItem('bos_web') || isBot() || isAuth())) showWeb(sessionStorage.getItem('bos_web'));
         else lock(true);
-        window.__bosIvs.push(setInterval(() => { if (isBot() || isAuth()) { if (!app.classList.contains('min')) showWeb(sessionStorage.getItem('bos_web') || ''); updFab(); } else if (app.classList.contains('min')) updFab(); }, 900));
+        window.__bosIvs.push(setInterval(() => { if (isBot() || isAuth()) { if (!app.classList.contains('min')) showWeb(sessionStorage.getItem('bos_web') || ''); updFab(); } else if (app.classList.contains('min')) updFab(); }, 1000));
 
         function goTab(id) {
             if (tab === 'pet' && id !== 'pet') stopPetLoop();
@@ -662,6 +636,7 @@
             $('ht').textContent = TT[id];
             root.querySelectorAll('#dk button').forEach(b => b.classList.toggle('on', b.dataset.p === id));
             root.querySelectorAll('.pg').forEach(p => p.classList.toggle('on', p.id === 'p-' + id));
+            $('mn').scrollTop = 0;
             render();
         }
         root.querySelectorAll('#dk button').forEach(b => b.onclick = () => goTab(b.dataset.p));
@@ -756,7 +731,7 @@
                 const el = `<circle cx="34" cy="34" r="${R}" fill="none" stroke="${col}" stroke-width="7" stroke-dasharray="${Math.max(1, len - gap).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" stroke-linecap="round" transform="rotate(-90 34 34)"/>`;
                 off += len; return el;
             }).join('');
-            return `<svg width="68" height="68" viewBox="0 0 68 68" style="flex-shrink:0;filter:drop-shadow(0 0 8px var(--as))"><circle cx="34" cy="34" r="${R}" fill="none" stroke="var(--s3)" stroke-width="7" opacity=".3"/>${arcs}<text x="34" y="38" text-anchor="middle" fill="var(--tx)" font-size="11.5" font-weight="900">${esc(avgTxt)}</text></svg>`;
+            return `<svg width="68" height="68" viewBox="0 0 68 68" style="flex-shrink:0"><circle cx="34" cy="34" r="${R}" fill="none" stroke="var(--s3)" stroke-width="7" opacity=".3"/>${arcs}<text x="34" y="38" text-anchor="middle" fill="var(--tx)" font-size="11.5" font-weight="900">${esc(avgTxt)}</text></svg>`;
         };
 
         const ttCompactJson = () => {
@@ -778,15 +753,14 @@
 
         let lastW = '', lastN = '';
         function updLive(force) {
-            const lv = getLive(), bCfg = BGS[CFG.bg] || BGS.glass;
-            let tx = `BilimOS ${VER}`, dt = 'var(--ac)', o1 = bCfg.o1;
-            if (focRun) { tx = `Фокус • ${fmtSec(focLeft)}`; dt = 'var(--or)'; o1 = '#F59E0B'; }
-            else if (lv.m === 'now') { tx = `${lv.l.nm.slice(0, 15)} • ост. ${lv.lf}м`; dt = 'var(--gr)'; o1 = '#10B981'; }
+            const lv = getLive();
+            let tx = `BilimOS ${VER}`, dt = 'var(--ac)';
+            if (focRun) { tx = `Фокус • ${fmtSec(focLeft)}`; dt = 'var(--or)'; }
+            else if (lv.m === 'now') { tx = `${lv.l.nm.slice(0, 15)} • ост. ${lv.lf}м`; dt = 'var(--gr)'; }
             else if (lv.m === 'wait') { tx = `${lv.f ? 'До урока' : 'Перемена'} • ${lv.lf}м`; }
             if (iMsg) { tx = iMsg; dt = 'var(--gr)'; }
             if ($('it').textContent !== tx) $('it').textContent = tx;
             $('isl').firstElementChild.style.background = dt;
-            if ($('orb1')) $('orb1').style.background = o1;
 
             const hwOpen = LS('bos_hw9', []).filter(x => !x.d).length;
             const bdg = $('hw-bdg');
@@ -906,10 +880,10 @@
             opSh(`<div class="bet" style="margin-bottom:12px"><b style="font-size:19px">Настройки • ${VER}</b><button class="cb sp-glass" id="sx">✕</button></div>
                 <div class="cd sp-glass"><button class="bt" id="spin">${hasW ? 'Обновить виджет' : 'Добавить виджет на экран'}</button></div>
                 <div class="sl"><span>Тема интерфейса</span></div>
-                <div class="g2" style="margin-bottom:10px">${Object.entries(BGS).map(([k, v]) => `<div data-bg="${k}" style="background:${v.bgGrad};border:2px solid ${!bgData && CFG.bg === k ? 'var(--ac)' : v.bd};border-radius:14px;padding:11px 8px;text-align:center;cursor:pointer;font-size:12px;font-weight:800;color:${v.tx};box-shadow:${!bgData && CFG.bg === k ? '0 0 14px var(--as)' : 'none'}">${v.n}</div>`).join('')}</div>
+                <div class="g2" style="margin-bottom:10px">${Object.entries(BGS).map(([k, v]) => `<div data-bg="${k}" style="background:${v.bgGrad};border:2px solid ${!bgData && CFG.bg === k ? 'var(--ac)' : v.bd};border-radius:14px;padding:11px 8px;text-align:center;cursor:pointer;font-size:12px;font-weight:800;color:${v.tx}">${v.n}</div>`).join('')}</div>
                 <div class="sl"><span>Стиль виджета и акцент</span></div>
                 <div class="g5" style="margin-bottom:8px">${Object.entries(WSTYLES).map(([k, v]) => `<button class="b2" data-ws="${k}" style="padding:8px 2px;font-size:10px;${CFG.wStyle === k ? 'border-color:var(--ac);color:var(--ac)' : ''}">${v}</button>`).join('')}</div>
-                <div class="cd sp-glass bet" style="padding:10px 14px">${ACS.map(c => `<span data-ac="${c}" style="width:28px;height:28px;border-radius:50%;background:${c};cursor:pointer;border:3px solid ${CFG.ac === c ? 'var(--tx)' : 'transparent'};box-shadow:0 0 12px ${c}"></span>`).join('')}</div>
+                <div class="cd sp-glass bet" style="padding:10px 14px">${ACS.map(c => `<span data-ac="${c}" style="width:28px;height:28px;border-radius:50%;background:${c};cursor:pointer;border:3px solid ${CFG.ac === c ? 'var(--tx)' : 'transparent'}"></span>`).join('')}</div>
                 <div class="cd sp-glass bet" style="padding:10px 14px"><span style="font-size:13px;font-weight:700">Урок / Звонки</span><div class="row" style="gap:6px"><button class="b2" id="d40" style="${CFG.dur === 40 ? 'border-color:var(--ac);color:var(--ac)' : ''}">40м</button><button class="b2" id="d45" style="${CFG.dur !== 40 ? 'border-color:var(--ac);color:var(--ac)' : ''}">45м</button><button class="b2" id="sbel">Звонки</button></div></div>
                 <div class="cd sp-glass" style="padding:2px 14px">${sw('snt', 'Таймер урока в шторке', CFG.notif)}${sw('ssn', 'Звуки', CFG.snd)}${sw('shp', 'Вибрация', CFG.hap)}${sw('sw-av', 'Средний балл на виджете', CFG.wAvg)}</div>
                 <div class="g2" style="margin-bottom:8px"><button class="b2" id="sguide">✨ Гид и что нового</button><button class="b2" id="sbkp">📦 Бэкап данных</button></div>
@@ -959,7 +933,7 @@
             else if (gF === 'low') arr = arr.filter(s => s.mk && s.mk < 5);
             else if (gF === 'top') arr = arr.filter(s => s.mk === 5);
             arr.sort((a, b) => a.to5 - b.to5 || (b.pct ?? -1) - (a.pct ?? -1));
-            box.innerHTML = arr.map(s => `<div class="cd sp-glass" data-tilt="1" data-si="${s.id}" style="cursor:pointer">
+            box.innerHTML = arr.map(s => `<div class="cd sp-glass sp-tap" data-si="${s.id}" style="cursor:pointer">
                 <div class="bet">
                     <div style="flex:1;min-width:0">
                         <div style="font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.name)}</div>
@@ -967,13 +941,13 @@
                     </div>
                     <div class="pill" style="background:${s.mk ? mkBg(s.mk) : 'var(--s2);color:var(--mu)'}">${s.mk || '—'}</div>
                 </div>
-                ${s.pct != null ? `<div class="br"><i style="width:${Math.min(100, s.pct)}%;background:${sCol(s.name)};box-shadow:0 0 8px ${sCol(s.name)}"></i></div>` : ''}
+                ${s.pct != null ? `<div class="br"><i style="width:${Math.min(100, s.pct)}%;background:${sCol(s.name)}"></i></div>` : ''}
             </div>`).join('') || '<div class="cd sp-glass" style="font-size:12.5px;color:var(--mu)">Ничего не найдено</div>';
             box.querySelectorAll('[data-si]').forEach(e => e.onclick = () => { const f = list.find(x => x.id === e.dataset.si); if (f) openSubj(f); });
-            bindSpatialTilt(box);
         }
 
         function render() {
+            const scTop = $('mn').scrollTop;
             root.querySelectorAll('#qb button').forEach(b => b.classList.toggle('on', b.dataset.q === sQ));
             const { list, all } = getGrades(sQ), grd = list.filter(s => s.pct != null);
             const avgNum = grd.length ? grd.reduce((a, b) => a + b.pct, 0) / grd.length : 0;
@@ -999,7 +973,7 @@
                         <div style="font-size:11px;font-weight:800;color:var(--gr)">ИДЁТ • ОСТ. ${lv.lf} МИН</div>
                         <div style="font-size:17px;font-weight:900;line-height:1.2;margin:3px 0">${esc(lv.l.nm)}</div>
                         <div style="font-size:11px;color:var(--mu)">${lv.l.st}–${lv.l.en}${lv.l.rm ? ' • Каб. ' + esc(lv.l.rm) : ''}</div>
-                        <div class="br"><i style="width:${lv.pc}%;background:var(--gr);box-shadow:0 0 8px var(--gr)"></i></div>
+                        <div class="br"><i style="width:${lv.pc}%;background:var(--gr)"></i></div>
                         ${lv.nxt ? `<div style="font-size:10.5px;color:var(--mu);margin-top:8px;border-top:1px solid var(--bd);padding-top:6px">Далее: <b style="color:var(--tx)">${esc(lv.nxt.nm)}</b> (${lv.nxt.st})</div>` : ''}
                     </div>`;
                 } else if (lv.m === 'wait') {
@@ -1017,14 +991,14 @@
                 $('p-home').innerHTML = `${isOffline() ? `<div class="cd sp-glass" style="border-color:var(--or);font-size:12px;font-weight:800;color:var(--or)">Оффлайн-режим • Показан локальный кэш</div>` : ''}
                     ${noM && !isOffline() ? `<div class="cd sp-glass" style="border-color:var(--ac)"><div style="font-size:14px;font-weight:900;margin-bottom:8px">Загрузи оценки с BilimClass</div><button class="bt" id="hgm">Открыть оценки на сайте</button></div>` : ''}
                     <div class="bento-grid">
-                        <div class="btile tall sp-glass" data-tilt="1" id="hsc" style="cursor:pointer">
+                        <div class="btile tall sp-glass sp-tap" id="hsc" style="cursor:pointer">
                             <div>
                                 <div class="b-lbl"><span>РАСПИСАНИЕ</span><span style="color:var(--ac)">${hDay === 'today' ? DAYS[lv.dw] : DAYS[lv.nd]}</span></div>
                                 ${tileMain}
                             </div>
                             <div class="sg" id="h-sw" style="margin-top:10px"><button class="${hDay === 'today' ? 'on' : ''}" id="htod">Сегодня</button><button class="${hDay === 'tom' ? 'on' : ''}" id="htom">Далее</button></div>
                         </div>
-                        <div class="btile sp-glass" data-tilt="1" id="hb-gpa" style="cursor:pointer">
+                        <div class="btile sp-glass sp-tap" id="hb-gpa" style="cursor:pointer">
                             <div class="b-lbl"><span>GPA ${gpa}</span></div>
                             <div class="bet" style="margin-top:4px">
                                 ${donutSvg(c5, c4, c3, c2, grd.length ? Math.round(avgNum) + '%' : '—')}
@@ -1035,7 +1009,7 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="btile sp-glass" data-tilt="1" id="hb-foc" style="cursor:pointer">
+                        <div class="btile sp-glass sp-tap" id="hb-foc" style="cursor:pointer">
                             <div class="b-lbl"><span>ФОКУС</span><span>⏱</span></div>
                             <div style="margin-top:6px">
                                 <div style="font-size:18px;font-weight:900;color:${focRun ? 'var(--or)' : 'var(--tx)'}">${focRun ? fmtSec(focLeft) : '25:00'}</div>
@@ -1044,16 +1018,16 @@
                         </div>
                     </div>
                     <div class="g2" style="margin-bottom:10px">
-                        <div class="btile sp-glass" data-tilt="1" id="hb-hw" style="cursor:pointer">
+                        <div class="btile sp-glass sp-tap" id="hb-hw" style="cursor:pointer">
                             <div class="b-lbl"><span>ДОМАШКА</span><span>📝</span></div>
                             <div style="font-size:15px;font-weight:900;margin-top:6px;color:${hwOpen ? 'var(--or)' : 'var(--gr)'}">${hwOpen ? hwOpen + ' активных' : 'Всё сделано ✓'}</div>
                         </div>
-                        <div class="btile sp-glass" data-tilt="1" id="hb-pet" style="cursor:pointer">
+                        <div class="btile sp-glass sp-tap" id="hb-pet" style="cursor:pointer">
                             <div class="b-lbl"><span>ПИТОМЕЦ</span><span style="color:var(--or)">🪙 ${p.c}</span></div>
                             <div style="font-size:15px;font-weight:900;margin-top:6px">${petIcon} ${esc(p.n)} <small style="color:var(--mu);font-weight:700">Lv.${p.lv}</small></div>
                         </div>
                     </div>
-                    ${near5.length ? `<div class="sl"><span>Почти пятёрка (≤5%)</span></div>` + near5.map(s => `<div class="cd sp-glass bet" data-tilt="1" data-n5="${s.id}" style="padding:11px 14px;border-left:4px solid var(--gr);cursor:pointer"><div><div style="font-size:13.5px;font-weight:800">${esc(s.name)}</div><div style="font-size:11px;color:var(--mu)">${s.pct.toFixed(1)}% • не хватает ${s.to5}%</div></div><span class="tg" style="color:var(--gr)">Симулятор →</span></div>`).join('') : ''}
+                    ${near5.length ? `<div class="sl"><span>Почти пятёрка (≤5%)</span></div>` + near5.map(s => `<div class="cd sp-glass sp-tap bet" data-n5="${s.id}" style="padding:11px 14px;border-left:4px solid var(--gr);cursor:pointer"><div><div style="font-size:13.5px;font-weight:800">${esc(s.name)}</div><div style="font-size:11px;color:var(--mu)">${s.pct.toFixed(1)}% • не хватает ${s.to5}%</div></div><span class="tg" style="color:var(--gr)">Симулятор →</span></div>`).join('') : ''}
                     <div class="sl"><span>Последние оценки</span></div>
                     ${qM.slice(0, 6).map(r => `<div class="cd sp-glass bet" style="padding:11px 14px"><div><div style="font-size:13.5px;font-weight:700">${esc(r.sn)}</div><div style="font-size:11px;color:var(--mu)">${r.t === 'fo' ? 'ФО' : r.t === 'sor' ? 'БЖБ' : 'ТЖБ'} • ${r.d}</div></div><b style="color:${gCol(r.m, r.mx)};font-size:13.5px">${r.m}/${r.mx}</b></div>`).join('') || '<div class="cd sp-glass" style="font-size:12.5px;color:var(--mu)">Оценок пока нет</div>'}`;
 
@@ -1066,7 +1040,6 @@
                 $('htom').onclick = e => { e.stopPropagation(); hDay = 'tom'; render(); };
                 $('hsc').onclick = e => { if (e.target.closest('#h-sw')) return; if (!lv.tls.length && !lv.nls.length) openWeb(base() + '/diary', 'l'); else goTab('sched'); };
                 $('p-home').querySelectorAll('[data-n5]').forEach(e => e.onclick = () => { const f = list.find(x => x.id === e.dataset.n5); if (f) openSubj(f); });
-                bindSpatialTilt($('p-home'));
             }
 
             if (tab === 'sched') {
@@ -1075,7 +1048,7 @@
                     <div class="sg" style="margin-bottom:10px">${[1, 2, 3, 4, 5, 6].map(d => `<button class="${sD == d ? 'on' : ''}" data-d="${d}">${DAYS[d]}</button>`).join('')}</div>
                     ${dL.map((l, i) => {
                         const isNow = (lv.m === 'now' && String(lv.dw) === sD && lv.l.st === l.st);
-                        return `<div class="cd sp-glass row" data-tilt="1" data-li="${i}" style="border-left:4px solid ${isNow ? 'var(--gr)' : sCol(l.nm)};cursor:pointer">
+                        return `<div class="cd sp-glass sp-tap row" data-li="${i}" style="border-left:4px solid ${isNow ? 'var(--gr)' : sCol(l.nm)};cursor:pointer">
                             <div style="width:46px;text-align:center"><div style="font-size:13px;font-weight:800;color:${isNow ? 'var(--gr)' : 'var(--tx)'}">${l.st}</div><div style="font-size:10px;color:var(--mu)">${l.en}</div></div>
                             <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${i + 1}. ${esc(l.nm)}</div><div style="font-size:11px;color:var(--mu)">${l.rm ? 'Каб. ' + esc(l.rm) : CFG.dur + ' мин'}</div></div>
                         </div>`;
@@ -1089,7 +1062,6 @@
                         <div class="row" style="gap:7px;margin-bottom:8px"><input class="ip" id="hwi" placeholder="Записать ДЗ..."><button class="bt" id="hwa" style="width:52px">+</button></div><div id="hwbox"></div>
                     </div>`;
                 drawHw();
-                bindSpatialTilt($('p-sched'));
                 $('ssh').onclick = () => { const ks = Object.keys(SHIFTS); CFG.shift = ks[(ks.indexOf(CFG.shift || 's2_1400') + 1) % ks.length]; svCfg(); applyShiftAll(); toast('Смена: ' + SHIFTS[CFG.shift].n); render(); updLive(true); };
                 $('sad').onclick = () => openLessonForm(list, null);
                 $('sre').onclick = () => openWeb(base() + '/diary', 'l');
@@ -1141,7 +1113,7 @@
                         <div class="pet-stage" id="pet-tap"><canvas id="pet-cv" width="120" height="120"></canvas></div>
                         <div id="pnm" style="font-size:19px;font-weight:900;margin-bottom:4px;cursor:pointer">${esc(p.n)} ✎</div>
                         <div style="font-size:11.5px;color:var(--mu)">Сытость ${p.h}% • XP ${p.xp}/${nx}</div>
-                        <div class="br"><i style="width:${p.h}%;background:${p.h > 40 ? 'var(--gr)' : 'var(--or)'};box-shadow:0 0 8px var(--gr)"></i></div>
+                        <div class="br"><i style="width:${p.h}%;background:${p.h > 40 ? 'var(--gr)' : 'var(--or)'}"></i></div>
                     </div>
                     <button class="bt" id="pdaily" style="margin-bottom:10px;${canDaily ? '' : 'opacity:.48'}">${canDaily ? 'Забрать бонус (+20 🪙 и Крекер)' : 'Бонус на сегодня взят ✓'}</button>
                     <div class="sl"><span>Покормить (награды за 10 / БЖБ / ТЖБ)</span></div>
@@ -1149,7 +1121,7 @@
                     <div class="sl"><span>Пиксельный гардероб</span></div>
                     <div class="g3">${shop.map(it => {
                         const own = p.owned.includes(it.id), eq = p.g === it.id;
-                        return `<button class="b2" data-gr="${it.id}" data-cost="${it.c}" style="${eq ? 'border-color:var(--ac);color:var(--ac);box-shadow:0 0 12px var(--as)' : ''}">${it.n}<br><small style="color:var(--mu)">${eq ? 'Надето' : own ? 'Надеть' : it.c + ' 🪙'}</small></button>`;
+                        return `<button class="b2" data-gr="${it.id}" data-cost="${it.c}" style="${eq ? 'border-color:var(--ac);color:var(--ac)' : ''}">${it.n}<br><small style="color:var(--mu)">${eq ? 'Надето' : own ? 'Надеть' : it.c + ' 🪙'}</small></button>`;
                     }).join('')}</div>`;
                 startPetCanvas(p);
                 $('pet-tap').onclick = () => {
@@ -1169,10 +1141,15 @@
                     p.g = g; SS('bos_pet21', p); toast('Надето ✓'); render();
                 });
             }
+            $('mn').scrollTop = scTop;
             updLive(false);
         }
 
-        window.__bosData = (gm, gl, gc) => { updFab(); if (gc > 0) { playSnd('coin'); toast(`Награда за оценки: +${gc} 🪙!`); } render(); };
+        window.__bosData = (gm, gl, gc) => {
+            updFab();
+            if (gc > 0) { playSnd('coin'); toast(`Награда за оценки: +${gc} 🪙!`); }
+            if (gm || gl) render();
+        };
         render();
         if (!app.classList.contains('min')) {
             if (LS('bos_ver21', '') !== VER) showChangelog(false);
