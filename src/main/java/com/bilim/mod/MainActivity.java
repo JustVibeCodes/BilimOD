@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.*;
+import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.*;
 import android.view.*;
@@ -14,21 +15,42 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
-    private WebView webView;
-    private boolean haptics = true;
-    private String script = "";
+    private WebView wv;
+    private boolean hap = true;
+    private String js = "";
+    private ValueCallback<Uri[]> fCb;
+
+    private void vib(String t) {
+        if (!hap) return;
+        try {
+            Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            if (v != null && v.hasVibrator()) {
+                AudioAttributes aa = new AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build();
+                if (Build.VERSION.SDK_INT >= 26) {
+                    VibrationEffect ef = "ok".equals(t)
+                        ? VibrationEffect.createWaveform(new long[]{0, 18, 45, 26}, new int[]{0, 170, 0, 255}, -1)
+                        : VibrationEffect.createOneShot("heavy".equals(t) ? 38 : ("tap".equals(t) ? 22 : 14), "heavy".equals(t) ? 255 : 190);
+                    v.vibrate(ef, aa);
+                    return;
+                } else { v.vibrate("heavy".equals(t) ? 35 : 18); return; }
+            }
+            if (wv != null) wv.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+        } catch (Exception ignored) {}
+    }
 
     public class Bridge {
-        @JavascriptInterface public void haptic(String t) {
-            if (!haptics || webView == null) return;
-            runOnUiThread(() -> webView.performHapticFeedback(
-                "tap".equals(t) ? HapticFeedbackConstants.KEYBOARD_TAP :
-                "heavy".equals(t) ? HapticFeedbackConstants.LONG_PRESS : HapticFeedbackConstants.CLOCK_TICK
-            ));
+        @JavascriptInterface public void haptic(String t) { runOnUiThread(() -> vib(t)); }
+        @JavascriptInterface public void setHaptics(boolean on) { hap = on; }
+        @JavascriptInterface public void reload() { runOnUiThread(() -> { if (wv != null) wv.reload(); }); }
+        @JavascriptInterface public void loadUrl(String u) { runOnUiThread(() -> { if (wv != null) wv.loadUrl(u); }); }
+        @JavascriptInterface public void openExt(String u) {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); }
+                catch (Exception e) { Toast.makeText(MainActivity.this, "@amirchekih", Toast.LENGTH_SHORT).show(); }
+            });
         }
-        @JavascriptInterface public void setHaptics(boolean on) { haptics = on; }
-        @JavascriptInterface public void reload() { runOnUiThread(() -> { if (webView != null) webView.reload(); }); }
-        @JavascriptInterface public void loadUrl(String u) { runOnUiThread(() -> { if (webView != null) webView.loadUrl(u); }); }
         @JavascriptInterface public void setKeepScreen(boolean on) {
             runOnUiThread(() -> {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -45,52 +67,45 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) {}
             });
         }
-        @JavascriptInterface public void updateWidget(String title, String sub, String next, String avg) {
+        @JavascriptInterface public void updateWidget(String ti, String sb, String nx, String av) {
             getSharedPreferences("bos_widget", MODE_PRIVATE).edit()
-                .putString("title", title).putString("sub", sub).putString("next", next).putString("avg", avg).apply();
+                .putString("title", ti).putString("sub", sb).putString("next", nx).putString("avg", av).apply();
             BilimWidgetProvider.updateAllWidgets(MainActivity.this);
         }
         @JavascriptInterface public void pinWidget() {
             runOnUiThread(() -> {
                 try {
                     if (Build.VERSION.SDK_INT >= 26) {
-                        AppWidgetManager awm = AppWidgetManager.getInstance(MainActivity.this);
-                        if (awm != null && awm.isRequestPinAppWidgetSupported()) {
-                            awm.requestPinAppWidget(new ComponentName(MainActivity.this, BilimWidgetProvider.class), null, null);
+                        AppWidgetManager m = AppWidgetManager.getInstance(MainActivity.this);
+                        if (m != null && m.isRequestPinAppWidgetSupported()) {
+                            m.requestPinAppWidget(new ComponentName(MainActivity.this, BilimWidgetProvider.class), null, null);
                             return;
                         }
                     }
                 } catch (Exception ignored) {}
-                Toast.makeText(MainActivity.this, "Зажми рабочий стол → Виджеты → BilimOS", Toast.LENGTH_LONG).show();
+                Toast.makeText(MainActivity.this, "Зажми экран → Виджеты → BilimOS", Toast.LENGTH_LONG).show();
             });
         }
-        @JavascriptInterface public void setLiveNotif(String title, String text) {
+        @JavascriptInterface public void setNotif(String ti, String tx) {
             runOnUiThread(() -> {
                 try {
                     NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
                     if (nm == null) return;
                     if (Build.VERSION.SDK_INT >= 26) {
-                        NotificationChannel ch = new NotificationChannel("bos_live", "Таймер уроков", NotificationManager.IMPORTANCE_LOW);
-                        ch.setSound(null, null);
-                        nm.createNotificationChannel(ch);
+                        NotificationChannel c = new NotificationChannel("bos_live", "Таймер уроков", NotificationManager.IMPORTANCE_LOW);
+                        c.setSound(null, null); nm.createNotificationChannel(c);
                     }
                     Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(MainActivity.this, "bos_live") : new Notification.Builder(MainActivity.this);
-                    b.setSmallIcon(getApplicationInfo().icon).setContentTitle(title).setContentText(text).setOngoing(true).setOnlyAlertOnce(true);
-                    nm.notify(777, b.build());
+                    nm.notify(777, b.setSmallIcon(getApplicationInfo().icon).setContentTitle(ti).setContentText(tx).setOngoing(true).setOnlyAlertOnce(true).build());
                 } catch (Exception ignored) {}
             });
         }
-        @JavascriptInterface public void clearLiveNotif() {
-            runOnUiThread(() -> {
-                try {
-                    NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-                    if (nm != null) nm.cancel(777);
-                } catch (Exception ignored) {}
-            });
+        @JavascriptInterface public void clearNotif() {
+            runOnUiThread(() -> { try { ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(777); } catch (Exception ignored) {} });
         }
     }
 
-    private void setMaxHz() {
+    private void maxHz() {
         try {
             Window w = getWindow();
             w.setFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
@@ -99,85 +114,83 @@ public class MainActivity extends Activity {
                 Display.Mode best = d.getMode();
                 for (Display.Mode m : d.getSupportedModes()) if (m.getRefreshRate() > best.getRefreshRate()) best = m;
                 WindowManager.LayoutParams lp = w.getAttributes();
-                lp.preferredDisplayModeId = best.getModeId();
-                lp.preferredRefreshRate = best.getRefreshRate();
+                lp.preferredDisplayModeId = best.getModeId(); lp.preferredRefreshRate = best.getRefreshRate();
                 w.setAttributes(lp);
             }
         } catch (Exception ignored) {}
     }
 
-    private String readAsset(String name) {
+    private String readJs() {
         StringBuilder sb = new StringBuilder();
-        try (BufferedReader br = new BufferedReader(new InputStreamReader(getAssets().open(name), StandardCharsets.UTF_8))) {
-            String l;
-            while ((l = br.readLine()) != null) sb.append(l).append('\n');
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(getAssets().open("bilimos.js"), StandardCharsets.UTF_8))) {
+            String l; while ((l = br.readLine()) != null) sb.append(l).append('\n');
         } catch (Exception e) { return ""; }
         return sb.toString();
     }
 
-    private void inject() {
-        if (webView != null && !script.isEmpty()) webView.evaluateJavascript(script, null);
-    }
+    private void inject() { if (wv != null && !js.isEmpty()) wv.evaluateJavascript(js, null); }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
-        setMaxHz();
-        getWindow().setStatusBarColor(Color.parseColor("#07080C"));
-
+        maxHz();
+        getWindow().setStatusBarColor(Color.BLACK);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 101); } catch (Exception ignored) {}
         }
+        js = readJs();
+        wv = new WebView(this);
+        wv.setBackgroundColor(Color.BLACK);
+        wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        setContentView(wv);
 
-        script = readAsset("bilimos.js");
-        webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#07080C"));
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        setContentView(webView);
+        WebSettings s = wv.getSettings();
+        s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
+        s.setAllowFileAccess(true); s.setUseWideViewPort(true); s.setLoadWithOverviewMode(true);
+        s.setMediaPlaybackRequiresUserGesture(false); s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
 
-        WebSettings s = webView.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setDatabaseEnabled(true);
-        s.setAllowFileAccess(true);
-        s.setUseWideViewPort(true);
-        s.setLoadWithOverviewMode(true);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-
-        webView.addJavascriptInterface(new Bridge(), "BilimNative");
+        wv.addJavascriptInterface(new Bridge(), "BilimNative");
         CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true);
 
-        webView.setDownloadListener((url, ua, cd, mime, len) -> {
+        wv.setDownloadListener((u, ua, cd, m, len) -> {
             try {
-                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
-                r.setMimeType(mime);
-                r.addRequestHeader("cookie", CookieManager.getInstance().getCookie(url));
-                r.addRequestHeader("User-Agent", ua);
+                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(u));
+                r.setMimeType(m); r.addRequestHeader("cookie", CookieManager.getInstance().getCookie(u)); r.addRequestHeader("User-Agent", ua);
                 r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                String fn = URLUtil.guessFileName(url, cd, mime);
+                String fn = URLUtil.guessFileName(u, cd, m);
                 r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fn);
                 ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
                 Toast.makeText(this, "Загрузка: " + fn, Toast.LENGTH_SHORT).show();
             } catch (Exception e) { Toast.makeText(this, "Ошибка загрузки", Toast.LENGTH_SHORT).show(); }
         });
 
-        webView.setWebChromeClient(new WebChromeClient());
-        webView.setWebViewClient(new WebViewClient() {
+        wv.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (fCb != null) fCb.onReceiveValue(null);
+                fCb = cb;
+                try {
+                    Intent i = new Intent(Intent.ACTION_GET_CONTENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("image/*");
+                    startActivityForResult(Intent.createChooser(i, "Фон"), 202); return true;
+                } catch (Exception e) { fCb = null; return false; }
+            }
+        });
+        wv.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView v, String u, Bitmap f) { super.onPageStarted(v, u, f); inject(); }
             @Override public void onPageFinished(WebView v, String u) { super.onPageFinished(v, u); inject(); }
         });
-        webView.loadUrl("https://www.bilimclass.kz/2026/summary-estimates?type=current");
+        wv.loadUrl("https://www.bilimclass.kz/2026/summary-estimates?type=current");
+    }
+
+    @Override protected void onActivityResult(int rq, int rs, Intent d) {
+        if (rq == 202 && fCb != null) { fCb.onReceiveValue(rs == RESULT_OK && d != null && d.getData() != null ? new Uri[]{d.getData()} : null); fCb = null; }
+        super.onActivityResult(rq, rs, d);
     }
 
     private void superBack() { super.onBackPressed(); }
-
     @Override public void onBackPressed() {
-        if (webView != null) {
-            webView.evaluateJavascript("(function(){return window.__bosBack?window.__bosBack():false;})()", val -> {
-                if ("true".equals(val)) return;
-                runOnUiThread(() -> { if (webView.canGoBack()) webView.goBack(); else superBack(); });
-            });
-        } else super.onBackPressed();
+        if (wv != null) wv.evaluateJavascript("(function(){return window.__bosBack?window.__bosBack():false;})()", val -> {
+            if (!"true".equals(val)) runOnUiThread(() -> { if (wv.canGoBack()) wv.goBack(); else superBack(); });
+        }); else super.onBackPressed();
     }
 }
