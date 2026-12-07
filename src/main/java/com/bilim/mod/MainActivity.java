@@ -113,6 +113,7 @@ public class MainActivity extends Activity {
                     c.setSound(null, null);
                     nm.createNotificationChannel(c);
                     Intent it = new Intent(MainActivity.this, MainActivity.class);
+                    it.setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
                     it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
                     PendingIntent pi = PendingIntent.getActivity(MainActivity.this, 77, it, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                     Notification n = new Notification.Builder(MainActivity.this, "bos_live")
@@ -160,6 +161,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 101); } catch (Exception ignored) {}
         }
+        WebView.setWebContentsDebuggingEnabled(true);
         js = readJs();
         wv = new WebView(this);
         wv.setBackgroundColor(Color.BLACK);
@@ -224,6 +226,13 @@ public class MainActivity extends Activity {
         wv.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView v, String u, Bitmap f) { super.onPageStarted(v, u, f); injectIfBilim(u); }
             @Override public void onPageFinished(WebView v, String u) { super.onPageFinished(v, u); cm.flush(); injectIfBilim(u); }
+            @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
+                if (req != null && req.isForMainFrame()) {
+                    v.loadDataWithBaseURL("https://www.bilimclass.kz/offline",
+                        "<!doctype html><html><body style='margin:0;background:#000'></body></html>",
+                        "text/html", "UTF-8", null);
+                }
+            }
         });
 
         wv.loadUrl("https://www.bilimclass.kz/2026/summary-estimates?type=current");
