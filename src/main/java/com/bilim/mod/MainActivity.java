@@ -11,6 +11,7 @@ import android.os.*;
 import android.view.*;
 import android.webkit.*;
 import android.widget.Toast;
+import org.json.JSONObject;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 
@@ -224,12 +225,24 @@ public class MainActivity extends Activity {
 
         wv.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView v, String u, Bitmap f) { super.onPageStarted(v, u, f); injectIfBilim(u); }
+            @Override public void onPageCommitVisible(WebView v, String u) { super.onPageCommitVisible(v, u); injectIfBilim(u); }
             @Override public void onPageFinished(WebView v, String u) { super.onPageFinished(v, u); cm.flush(); injectIfBilim(u); }
+            @Override public void onLoadResource(WebView v, String u) {
+                super.onLoadResource(v, u);
+                if (u != null && u.contains("bilimclass.kz")
+                    && (u.contains("/diary") || u.contains("/schedule") || u.contains("/lesson") || u.contains("/timetable"))
+                    && !u.matches(".*\\.(js|css|png|jpg|jpeg|svg|woff2?|ico|webp)(\\?.*)?$")) {
+                    v.evaluateJavascript("window.__bosHintUrl&&window.__bosHintUrl(" + JSONObject.quote(u) + ")", null);
+                }
+            }
             @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
-                if (req != null && req.isForMainFrame()) {
-                    v.loadDataWithBaseURL("https://www.bilimclass.kz/offline",
-                        "<!doctype html><html><body style='margin:0;background:#000'></body></html>",
-                        "text/html", "UTF-8", null);
+                if (req != null && req.isForMainFrame() && err != null) {
+                    int c = err.getErrorCode();
+                    if (c == ERROR_HOST_LOOKUP || c == ERROR_CONNECT || c == ERROR_TIMEOUT || c == ERROR_IO) {
+                        v.loadDataWithBaseURL("https://www.bilimclass.kz/offline",
+                            "<!doctype html><html><body style='margin:0;background:#000'></body></html>",
+                            "text/html", "UTF-8", null);
+                    }
                 }
             }
         });
