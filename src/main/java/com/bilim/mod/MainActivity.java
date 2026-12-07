@@ -28,14 +28,10 @@ public class MainActivity extends Activity {
                 AudioAttributes aa = new AudioAttributes.Builder()
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build();
-                if (Build.VERSION.SDK_INT >= 26) {
-                    VibrationEffect ef = "ok".equals(t)
-                        ? VibrationEffect.createWaveform(new long[]{0, 16, 40, 24}, new int[]{0, 175, 0, 255}, -1)
-                        : VibrationEffect.createOneShot("heavy".equals(t) ? 36 : 18, "heavy".equals(t) ? 255 : 195);
-                    v.vibrate(ef, aa);
-                    return;
-                }
-                v.vibrate(20);
+                VibrationEffect ef = "ok".equals(t)
+                    ? VibrationEffect.createWaveform(new long[]{0, 16, 40, 24}, new int[]{0, 175, 0, 255}, -1)
+                    : VibrationEffect.createOneShot("heavy".equals(t) ? 36 : 18, "heavy".equals(t) ? 255 : 195);
+                v.vibrate(ef, aa);
             }
         } catch (Exception ignored) {}
     }
@@ -86,7 +82,7 @@ public class MainActivity extends Activity {
             getSharedPreferences("bos_widget", MODE_PRIVATE).edit()
                 .putString("ttJson", ttJson).putString("avg", avg).putInt("c5", c5).putInt("c4", c4)
                 .putString("gpa", gpa).putString("qLabel", qLabel).putString("style", style)
-                .putString("accent", accent).putBoolean("showAvg", showAvg).commit();
+                .putString("accent", accent).putBoolean("showAvg", showAvg).apply();
             runOnUiThread(() -> {
                 try { BilimWidgetProvider.updateAll(MainActivity.this); } catch (Exception ignored) {}
             });
@@ -95,13 +91,11 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 boolean sent = false;
                 try {
-                    if (Build.VERSION.SDK_INT >= 26) {
-                        AppWidgetManager m = AppWidgetManager.getInstance(MainActivity.this);
-                        if (m != null && m.isRequestPinAppWidgetSupported()) {
-                            int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-                            PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, 17, new Intent(MainActivity.this, BilimWidgetProvider.class), fl);
-                            sent = m.requestPinAppWidget(new ComponentName(MainActivity.this, BilimWidgetProvider.class), null, pi);
-                        }
+                    AppWidgetManager m = AppWidgetManager.getInstance(MainActivity.this);
+                    if (m != null && m.isRequestPinAppWidgetSupported()) {
+                        int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+                        PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, 17, new Intent(MainActivity.this, BilimWidgetProvider.class), fl);
+                        sent = m.requestPinAppWidget(new ComponentName(MainActivity.this, BilimWidgetProvider.class), null, pi);
                     }
                 } catch (Exception ignored) {}
                 Toast.makeText(MainActivity.this,
@@ -112,23 +106,33 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void setNotif(String ti, String tx) {
             runOnUiThread(() -> {
                 try {
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) return;
                     NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
                     if (nm == null) return;
-                    if (Build.VERSION.SDK_INT >= 26) {
-                        NotificationChannel c = new NotificationChannel("bos_live", "Таймер уроков", NotificationManager.IMPORTANCE_LOW);
-                        c.setSound(null, null);
-                        nm.createNotificationChannel(c);
-                    }
-                    Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                        ? new Notification.Builder(MainActivity.this, "bos_live")
-                        : new Notification.Builder(MainActivity.this);
-                    nm.notify(777, b.setSmallIcon(getApplicationInfo().icon).setContentTitle(ti).setContentText(tx).setOngoing(true).setOnlyAlertOnce(true).build());
+                    NotificationChannel c = new NotificationChannel("bos_live", "Таймер уроков", NotificationManager.IMPORTANCE_LOW);
+                    c.setSound(null, null);
+                    nm.createNotificationChannel(c);
+                    Intent it = new Intent(MainActivity.this, MainActivity.class);
+                    it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    PendingIntent pi = PendingIntent.getActivity(MainActivity.this, 77, it, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                    Notification n = new Notification.Builder(MainActivity.this, "bos_live")
+                        .setSmallIcon(R.drawable.ic_notif)
+                        .setContentTitle(ti)
+                        .setContentText(tx)
+                        .setContentIntent(pi)
+                        .setOngoing(true)
+                        .setOnlyAlertOnce(true)
+                        .build();
+                    nm.notify(777, n);
                 } catch (Exception ignored) {}
             });
         }
         @JavascriptInterface public void clearNotif() {
             runOnUiThread(() -> {
-                try { ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(777); } catch (Exception ignored) {}
+                try {
+                    NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                    if (nm != null) nm.cancel(777);
+                } catch (Exception ignored) {}
             });
         }
     }
@@ -142,8 +146,10 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
-    private void inject() {
-        if (wv != null && !js.isEmpty()) wv.evaluateJavascript(js, null);
+    private void injectIfBilim(String u) {
+        if (wv != null && !js.isEmpty() && u != null && u.contains("bilimclass.kz")) {
+            wv.evaluateJavascript(js, null);
+        }
     }
 
     @Override protected void onCreate(Bundle b) {
@@ -183,9 +189,10 @@ public class MainActivity extends Activity {
         wv.setDownloadListener((u, uaStr, cd, m, len) -> {
             try {
                 DownloadManager.Request r = new DownloadManager.Request(Uri.parse(u));
-                r.setMimeType(m);
-                r.addRequestHeader("cookie", cm.getCookie(u));
-                r.addRequestHeader("User-Agent", uaStr);
+                if (m != null && !m.isEmpty()) r.setMimeType(m);
+                String ck = cm.getCookie(u);
+                if (ck != null && !ck.isEmpty()) r.addRequestHeader("cookie", ck);
+                if (uaStr != null) r.addRequestHeader("User-Agent", uaStr);
                 r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 String fn = URLUtil.guessFileName(u, cd, m);
                 r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fn);
@@ -199,18 +206,24 @@ public class MainActivity extends Activity {
                 if (fCb != null) fCb.onReceiveValue(null);
                 fCb = cb;
                 try {
-                    Intent i = new Intent(Intent.ACTION_GET_CONTENT);
-                    i.addCategory(Intent.CATEGORY_OPENABLE);
-                    i.setType("image/*");
-                    startActivityForResult(Intent.createChooser(i, "Выбери фон"), 202);
+                    Intent i = p != null ? p.createIntent() : new Intent(Intent.ACTION_GET_CONTENT).setType("image/*");
+                    startActivityForResult(Intent.createChooser(i, "Выбери файл"), 202);
                     return true;
-                } catch (Exception e) { fCb = null; return false; }
+                } catch (Exception e) {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                        i.addCategory(Intent.CATEGORY_OPENABLE);
+                        i.setType("*/*");
+                        startActivityForResult(Intent.createChooser(i, "Выбери файл"), 202);
+                        return true;
+                    } catch (Exception ex) { fCb = null; return false; }
+                }
             }
         });
 
         wv.setWebViewClient(new WebViewClient() {
-            @Override public void onPageStarted(WebView v, String u, Bitmap f) { super.onPageStarted(v, u, f); inject(); }
-            @Override public void onPageFinished(WebView v, String u) { super.onPageFinished(v, u); cm.flush(); inject(); }
+            @Override public void onPageStarted(WebView v, String u, Bitmap f) { super.onPageStarted(v, u, f); injectIfBilim(u); }
+            @Override public void onPageFinished(WebView v, String u) { super.onPageFinished(v, u); cm.flush(); injectIfBilim(u); }
         });
 
         wv.loadUrl("https://www.bilimclass.kz/2026/summary-estimates?type=current");
@@ -224,7 +237,8 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int rq, int rs, Intent d) {
         if (rq == 202 && fCb != null) {
-            fCb.onReceiveValue(rs == RESULT_OK && d != null && d.getData() != null ? new Uri[]{d.getData()} : null);
+            Uri[] res = WebChromeClient.FileChooserParams.parseResult(rs, d);
+            fCb.onReceiveValue(res);
             fCb = null;
         }
         super.onActivityResult(rq, rs, d);
