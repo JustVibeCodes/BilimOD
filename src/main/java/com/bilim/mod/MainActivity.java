@@ -48,6 +48,14 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void setHaptics(boolean on) { hap = on; }
         @JavascriptInterface public void reload() { runOnUiThread(() -> { if (wv != null) wv.reload(); }); }
         @JavascriptInterface public void loadUrl(String u) { runOnUiThread(() -> { if (wv != null) wv.loadUrl(u); }); }
+        @JavascriptInterface public void copyText(String txt) {
+            runOnUiThread(() -> {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("BilimOS", txt));
+                } catch (Exception ignored) {}
+            });
+        }
         @JavascriptInterface public void openExt(String u) {
             runOnUiThread(() -> {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); }
@@ -83,10 +91,11 @@ public class MainActivity extends Activity {
                 return ids != null && ids.length > 0;
             } catch (Exception e) { return false; }
         }
-        @JavascriptInterface public void updateWidget(String badge, String main, String sub, String time, String avg, String style, String accent) {
+        @JavascriptInterface public void syncWidget(String ttJson, String avg, int c5, int c4, String gpa, String qLabel, String style, String accent, boolean showAvg) {
             getSharedPreferences("bos_widget", MODE_PRIVATE).edit()
-                .putString("badge", badge).putString("main", main).putString("sub", sub)
-                .putString("time", time).putString("avg", avg).putString("style", style).putString("accent", accent).commit();
+                .putString("ttJson", ttJson).putString("avg", avg).putInt("c5", c5).putInt("c4", c4)
+                .putString("gpa", gpa).putString("qLabel", qLabel).putString("style", style)
+                .putString("accent", accent).putBoolean("showAvg", showAvg).commit();
             runOnUiThread(() -> {
                 BilimWidgetProvider.updateAll(MainActivity.this);
                 try {
@@ -110,7 +119,7 @@ public class MainActivity extends Activity {
                         if (m != null && m.isRequestPinAppWidgetSupported()) {
                             Intent cb = new Intent(MainActivity.this, BilimWidgetProvider.class);
                             int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-                            PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, 11, cb, fl);
+                            PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, 14, cb, fl);
                             sent = m.requestPinAppWidget(new ComponentName(MainActivity.this, BilimWidgetProvider.class), null, pi);
                         }
                     }
@@ -217,6 +226,12 @@ public class MainActivity extends Activity {
             @Override public void onPageFinished(WebView v, String u) { super.onPageFinished(v, u); cm.flush(); inject(); }
         });
         wv.loadUrl("https://www.bilimclass.kz/2026/summary-estimates?type=current");
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        BilimWidgetProvider.updateAll(this);
+        if (wv != null) wv.evaluateJavascript("window.__bosResume&&window.__bosResume()", null);
     }
 
     @Override protected void onActivityResult(int rq, int rs, Intent d) {
