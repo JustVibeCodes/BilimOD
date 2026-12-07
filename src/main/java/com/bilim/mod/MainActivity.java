@@ -31,14 +31,12 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= 26) {
                     VibrationEffect ef = "ok".equals(t)
                         ? VibrationEffect.createWaveform(new long[]{0, 16, 40, 24}, new int[]{0, 175, 0, 255}, -1)
-                        : VibrationEffect.createOneShot("heavy".equals(t) ? 36 : ("tap".equals(t) ? 20 : 12), "heavy".equals(t) ? 255 : 195);
+                        : VibrationEffect.createOneShot("heavy".equals(t) ? 36 : 18, "heavy".equals(t) ? 255 : 195);
                     v.vibrate(ef, aa);
                     return;
                 }
-                v.vibrate("heavy".equals(t) ? 34 : 16);
-                return;
+                v.vibrate(20);
             }
-            if (wv != null) wv.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
         } catch (Exception ignored) {}
     }
 
@@ -49,59 +47,35 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void loadUrl(String u) { runOnUiThread(() -> { if (wv != null) wv.loadUrl(u); }); }
         @JavascriptInterface public void copyText(String txt) {
             runOnUiThread(() -> {
-                try {
-                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("BilimOS", txt));
-                } catch (Exception ignored) {}
+                try { ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("BilimOS", txt)); }
+                catch (Exception ignored) {}
             });
         }
         @JavascriptInterface public void openExt(String u) {
-            runOnUiThread(() -> {
-                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); }
-                catch (Exception e) { Toast.makeText(MainActivity.this, "@amirchekih", Toast.LENGTH_SHORT).show(); }
-            });
+            runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception ignored) {} });
         }
         @JavascriptInterface public void setKeepScreen(boolean on) {
-            runOnUiThread(() -> {
-                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            });
+            runOnUiThread(() -> { if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); });
         }
         @JavascriptInterface public void setStatusBar(String hex, boolean light) {
             runOnUiThread(() -> {
                 try {
-                    Window w = getWindow();
-                    w.setStatusBarColor(Color.parseColor(hex));
+                    Window w = getWindow(); w.setStatusBarColor(Color.parseColor(hex));
                     int f = w.getDecorView().getSystemUiVisibility();
                     w.getDecorView().setSystemUiVisibility(light ? (f | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) : (f & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR));
                 } catch (Exception ignored) {}
             });
         }
         @JavascriptInterface public boolean hasWidget() {
-            try {
-                int[] ids = AppWidgetManager.getInstance(MainActivity.this)
-                    .getAppWidgetIds(new ComponentName(MainActivity.this, BilimWidgetProvider.class));
-                return ids != null && ids.length > 0;
-            } catch (Exception e) { return false; }
+            try { int[] ids = AppWidgetManager.getInstance(MainActivity.this).getAppWidgetIds(new ComponentName(MainActivity.this, BilimWidgetProvider.class)); return ids != null && ids.length > 0; }
+            catch (Exception e) { return false; }
         }
         @JavascriptInterface public void syncWidget(String ttJson, String avg, int c5, int c4, String gpa, String qLabel, String style, String accent, boolean showAvg) {
             getSharedPreferences("bos_widget", MODE_PRIVATE).edit()
                 .putString("ttJson", ttJson).putString("avg", avg).putInt("c5", c5).putInt("c4", c4)
                 .putString("gpa", gpa).putString("qLabel", qLabel).putString("style", style)
                 .putString("accent", accent).putBoolean("showAvg", showAvg).commit();
-            runOnUiThread(() -> {
-                BilimWidgetProvider.updateAll(MainActivity.this);
-                try {
-                    AppWidgetManager awm = AppWidgetManager.getInstance(MainActivity.this);
-                    int[] ids = awm.getAppWidgetIds(new ComponentName(MainActivity.this, BilimWidgetProvider.class));
-                    if (ids != null && ids.length > 0) {
-                        Intent upd = new Intent(MainActivity.this, BilimWidgetProvider.class);
-                        upd.setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE);
-                        upd.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids);
-                        sendBroadcast(upd);
-                    }
-                } catch (Exception ignored) {}
-            });
+            runOnUiThread(() -> BilimWidgetProvider.updateAll(MainActivity.this));
         }
         @JavascriptInterface public void addWidget() {
             runOnUiThread(() -> {
@@ -110,17 +84,12 @@ public class MainActivity extends Activity {
                     if (Build.VERSION.SDK_INT >= 26) {
                         AppWidgetManager m = AppWidgetManager.getInstance(MainActivity.this);
                         if (m != null && m.isRequestPinAppWidgetSupported()) {
-                            Intent cb = new Intent(MainActivity.this, BilimWidgetProvider.class);
-                            int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-                            PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, 15, cb, fl);
+                            PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, 16, new Intent(MainActivity.this, BilimWidgetProvider.class), PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
                             sent = m.requestPinAppWidget(new ComponentName(MainActivity.this, BilimWidgetProvider.class), null, pi);
                         }
                     }
                 } catch (Exception ignored) {}
-                Toast.makeText(MainActivity.this,
-                    sent ? "Подтверди добавление или зажми рабочий стол → Виджеты → BilimOS"
-                         : "Зажми рабочий стол → Виджеты → BilimOS (4x2)",
-                    Toast.LENGTH_LONG).show();
+                Toast.makeText(MainActivity.this, sent ? "Подтверди или зажми рабочий стол → Виджеты → BilimOS" : "Зажми рабочий стол → Виджеты → BilimOS", Toast.LENGTH_LONG).show();
             });
         }
         @JavascriptInterface public void setNotif(String ti, String tx) {
@@ -128,10 +97,7 @@ public class MainActivity extends Activity {
                 try {
                     NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
                     if (nm == null) return;
-                    if (Build.VERSION.SDK_INT >= 26) {
-                        NotificationChannel c = new NotificationChannel("bos_live", "Таймер уроков", NotificationManager.IMPORTANCE_LOW);
-                        c.setSound(null, null); nm.createNotificationChannel(c);
-                    }
+                    if (Build.VERSION.SDK_INT >= 26) { NotificationChannel c = new NotificationChannel("bos_live", "Таймер уроков", NotificationManager.IMPORTANCE_LOW); c.setSound(null, null); nm.createNotificationChannel(c); }
                     Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(MainActivity.this, "bos_live") : new Notification.Builder(MainActivity.this);
                     nm.notify(777, b.setSmallIcon(getApplicationInfo().icon).setContentTitle(ti).setContentText(tx).setOngoing(true).setOnlyAlertOnce(true).build());
                 } catch (Exception ignored) {}
@@ -140,21 +106,6 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void clearNotif() {
             runOnUiThread(() -> { try { ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(777); } catch (Exception ignored) {} });
         }
-    }
-
-    private void maxHz() {
-        try {
-            Window w = getWindow();
-            w.setFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
-            if (Build.VERSION.SDK_INT >= 23) {
-                Display d = getWindowManager().getDefaultDisplay();
-                Display.Mode best = d.getMode();
-                for (Display.Mode m : d.getSupportedModes()) if (m.getRefreshRate() > best.getRefreshRate()) best = m;
-                WindowManager.LayoutParams lp = w.getAttributes();
-                lp.preferredDisplayModeId = best.getModeId(); lp.preferredRefreshRate = best.getRefreshRate();
-                w.setAttributes(lp);
-            }
-        } catch (Exception ignored) {}
     }
 
     private String readJs() {
@@ -170,7 +121,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
-        maxHz();
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
         getWindow().setStatusBarColor(Color.BLACK);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 101); } catch (Exception ignored) {}
@@ -179,6 +130,9 @@ public class MainActivity extends Activity {
         wv = new WebView(this);
         wv.setBackgroundColor(Color.BLACK);
         wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        wv.setFocusable(true);
+        wv.setFocusableInTouchMode(true);
+        wv.requestFocusFromTouch();
         setContentView(wv);
 
         WebSettings s = wv.getSettings();
@@ -190,8 +144,7 @@ public class MainActivity extends Activity {
 
         wv.addJavascriptInterface(new Bridge(), "BilimNative");
         CookieManager cm = CookieManager.getInstance();
-        cm.setAcceptCookie(true);
-        cm.setAcceptThirdPartyCookies(wv, true);
+        cm.setAcceptCookie(true); cm.setAcceptThirdPartyCookies(wv, true);
 
         wv.setDownloadListener((u, uaStr, cd, m, len) -> {
             try {
