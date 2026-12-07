@@ -8,6 +8,7 @@ import android.graphics.*;
 import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.*;
+import android.provider.Settings;
 import android.view.*;
 import android.webkit.*;
 import android.widget.Toast;
@@ -51,6 +52,14 @@ public class MainActivity extends Activity {
                 catch (Exception e) { Toast.makeText(MainActivity.this, "@amirchekih", Toast.LENGTH_SHORT).show(); }
             });
         }
+        @JavascriptInterface public void openAppSettings() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                } catch (Exception ignored) {}
+            });
+        }
         @JavascriptInterface public void setKeepScreen(boolean on) {
             runOnUiThread(() -> {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -67,23 +76,41 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) {}
             });
         }
-        @JavascriptInterface public void updateWidget(String ti, String sb, String nx, String av) {
+        @JavascriptInterface public void updateWidget(String badge, String main, String sub, String time, String avg, String style, String accent) {
             getSharedPreferences("bos_widget", MODE_PRIVATE).edit()
-                .putString("title", ti).putString("sub", sb).putString("next", nx).putString("avg", av).apply();
-            BilimWidgetProvider.updateAllWidgets(MainActivity.this);
+                .putString("badge", badge).putString("main", main).putString("sub", sub)
+                .putString("time", time).putString("avg", avg).putString("style", style).putString("accent", accent).commit();
+            runOnUiThread(() -> {
+                BilimWidgetProvider.updateAllWidgets(MainActivity.this);
+                try {
+                    AppWidgetManager awm = AppWidgetManager.getInstance(MainActivity.this);
+                    int[] ids = awm.getAppWidgetIds(new ComponentName(MainActivity.this, BilimWidgetProvider.class));
+                    if (ids != null && ids.length > 0) {
+                        Intent upd = new Intent(MainActivity.this, BilimWidgetProvider.class);
+                        upd.setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE);
+                        upd.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids);
+                        sendBroadcast(upd);
+                    }
+                } catch (Exception ignored) {}
+            });
         }
         @JavascriptInterface public void pinWidget() {
             runOnUiThread(() -> {
+                boolean sent = false;
                 try {
                     if (Build.VERSION.SDK_INT >= 26) {
                         AppWidgetManager m = AppWidgetManager.getInstance(MainActivity.this);
                         if (m != null && m.isRequestPinAppWidgetSupported()) {
-                            m.requestPinAppWidget(new ComponentName(MainActivity.this, BilimWidgetProvider.class), null, null);
-                            return;
+                            Intent cb = new Intent(MainActivity.this, BilimWidgetProvider.class);
+                            int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+                            PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, 10, cb, fl);
+                            sent = m.requestPinAppWidget(new ComponentName(MainActivity.this, BilimWidgetProvider.class), null, pi);
                         }
                     }
                 } catch (Exception ignored) {}
-                Toast.makeText(MainActivity.this, "Зажми экран → Виджеты → BilimOS", Toast.LENGTH_LONG).show();
+                Toast.makeText(MainActivity.this,
+                    sent ? "Если окно не появилось: зажми рабочий стол → Виджеты → BilimOS" : "Зажми рабочий стол → Виджеты → BilimOS",
+                    Toast.LENGTH_LONG).show();
             });
         }
         @JavascriptInterface public void setNotif(String ti, String tx) {
@@ -101,12 +128,7 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void clearNotif() {
-            runOnUiThread(() -> {
-                try {
-                    NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-                    if (nm != null) nm.cancel(777);
-                } catch (Exception ignored) {}
-            });
+            runOnUiThread(() -> { try { ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(777); } catch (Exception ignored) {} });
         }
     }
 
@@ -153,7 +175,6 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
         s.setAllowFileAccess(true); s.setUseWideViewPort(true); s.setLoadWithOverviewMode(true);
         s.setMediaPlaybackRequiresUserGesture(false); s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        // Маскируем WebView под обычный Chrome, чтобы 5-сек проверка на бота проходила с 1 раза
         String ua = s.getUserAgentString();
         if (ua != null) s.setUserAgentString(ua.replace("; wv", "").replaceAll("Version/\\d+\\.\\d+\\s*", ""));
 
@@ -186,11 +207,7 @@ public class MainActivity extends Activity {
         });
         wv.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView v, String u, Bitmap f) { super.onPageStarted(v, u, f); inject(); }
-            @Override public void onPageFinished(WebView v, String u) {
-                super.onPageFinished(v, u);
-                cm.flush();
-                inject();
-            }
+            @Override public void onPageFinished(WebView v, String u) { super.onPageFinished(v, u); cm.flush(); inject(); }
         });
         wv.loadUrl("https://www.bilimclass.kz/2026/summary-estimates?type=current");
     }
