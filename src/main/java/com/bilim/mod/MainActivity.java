@@ -101,7 +101,12 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void clearNotif() {
-            runOnUiThread(() -> { try { ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(777); } catch (Exception ignored) {} });
+            runOnUiThread(() -> {
+                try {
+                    NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                    if (nm != null) nm.cancel(777);
+                } catch (Exception ignored) {}
+            });
         }
     }
 
@@ -148,15 +153,19 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
         s.setAllowFileAccess(true); s.setUseWideViewPort(true); s.setLoadWithOverviewMode(true);
         s.setMediaPlaybackRequiresUserGesture(false); s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        // Маскируем WebView под обычный Chrome, чтобы 5-сек проверка на бота проходила с 1 раза
+        String ua = s.getUserAgentString();
+        if (ua != null) s.setUserAgentString(ua.replace("; wv", "").replaceAll("Version/\\d+\\.\\d+\\s*", ""));
 
         wv.addJavascriptInterface(new Bridge(), "BilimNative");
-        CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true);
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        cm.setAcceptThirdPartyCookies(wv, true);
 
-        wv.setDownloadListener((u, ua, cd, m, len) -> {
+        wv.setDownloadListener((u, uaStr, cd, m, len) -> {
             try {
                 DownloadManager.Request r = new DownloadManager.Request(Uri.parse(u));
-                r.setMimeType(m); r.addRequestHeader("cookie", CookieManager.getInstance().getCookie(u)); r.addRequestHeader("User-Agent", ua);
+                r.setMimeType(m); r.addRequestHeader("cookie", cm.getCookie(u)); r.addRequestHeader("User-Agent", uaStr);
                 r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 String fn = URLUtil.guessFileName(u, cd, m);
                 r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fn);
@@ -177,7 +186,11 @@ public class MainActivity extends Activity {
         });
         wv.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView v, String u, Bitmap f) { super.onPageStarted(v, u, f); inject(); }
-            @Override public void onPageFinished(WebView v, String u) { super.onPageFinished(v, u); inject(); }
+            @Override public void onPageFinished(WebView v, String u) {
+                super.onPageFinished(v, u);
+                cm.flush();
+                inject();
+            }
         });
         wv.loadUrl("https://www.bilimclass.kz/2026/summary-estimates?type=current");
     }
