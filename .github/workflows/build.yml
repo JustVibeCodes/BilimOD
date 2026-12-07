@@ -22,7 +22,7 @@ jobs:
           rm -f ~/.android/debug.keystore
           keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -startdate "2025/01/01 00:00:00" -dname "CN=BilimOS,O=Amirchekih,C=KZ"
 
-      - name: Build APK
+      - name: Build Debug APK
         run: |
           if [ -f "./gradlew" ]; then
             chmod +x gradlew
@@ -33,5 +33,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: BilimOS-v16
+          name: BilimOS-APK
           path: "**/build/outputs/apk/debug/*.apk"
