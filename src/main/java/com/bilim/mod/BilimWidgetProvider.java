@@ -1,50 +1,89 @@
 package com.bilim.mod;
 
-import android.app.PendingIntent;
+import android.app.*;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.*;
 import android.graphics.*;
-import android.os.Build;
+import android.os.*;
 import android.widget.RemoteViews;
+import org.json.*;
+import java.util.*;
 
 public class BilimWidgetProvider extends AppWidgetProvider {
-    @Override public void onUpdate(Context ctx, AppWidgetManager awm, int[] ids) {
-        updateAll(ctx);
+    private static final String[] DAYS = {"ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"};
+    private static final String ACT_TICK = "com.bilim.mod.WIDGET_TICK";
+
+    @Override public void onReceive(Context ctx, Intent intent) {
+        super.onReceive(ctx, intent);
+        if (ACT_TICK.equals(intent.getAction())) updateAll(ctx);
     }
 
-    public static void updateAllWidgets(Context ctx) {
-        updateAll(ctx);
+    @Override public void onUpdate(Context ctx, AppWidgetManager awm, int[] ids) { updateAll(ctx); }
+    @Override public void onAppWidgetOptionsChanged(Context ctx, AppWidgetManager awm, int id, Bundle opt) { updateAll(ctx); }
+    @Override public void onDisabled(Context ctx) { cancelTick(ctx); }
+
+    public static void updateAllWidgets(Context ctx) { updateAll(ctx); }
+
+    private static PendingIntent tickPi(Context ctx) {
+        Intent i = new Intent(ctx, BilimWidgetProvider.class).setAction(ACT_TICK);
+        int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+        return PendingIntent.getBroadcast(ctx, 404, i, fl);
     }
 
-    private static Bitmap drawBg(String style) {
-        int w = 420, h = 160;
+    private static void scheduleTick(Context ctx, long delayMs) {
+        try {
+            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return;
+            long trig = System.currentTimeMillis() + Math.max(60_000L, Math.min(delayMs, 30 * 60_000L));
+            am.set(AlarmManager.RTC, trig, tickPi(ctx));
+        } catch (Exception ignored) {}
+    }
+
+    private static void cancelTick(Context ctx) {
+        try {
+            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            if (am != null) am.cancel(tickPi(ctx));
+        } catch (Exception ignored) {}
+    }
+
+    private static int toMin(String hm) {
+        try {
+            String[] p = hm.split(":");
+            return Integer.parseInt(p[0].trim()) * 60 + Integer.parseInt(p[1].trim());
+        } catch (Exception e) { return -1; }
+    }
+
+    private static Bitmap drawBg(String style, int dpW, int dpH) {
+        int w = Math.max(240, Math.min(540, (int) (Math.max(180, dpW) * 1.8f)));
+        int h = Math.max(100, Math.min(340, (int) (Math.max(70, dpH) * 1.8f)));
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
-        RectF r = new RectF(2f, 2f, w - 2f, h - 2f);
-        float rad = 34f;
+        float strokeW = "nothing".equals(style) ? 3.5f : 2.2f;
+        RectF r = new RectF(strokeW, strokeW, w - strokeW, h - strokeW);
+        float rad = Math.min(38f, h * 0.24f);
 
         Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeWidth(2.5f);
+        stroke.setStrokeWidth(strokeW);
 
         if ("midnight".equals(style)) {
-            fill.setShader(new LinearGradient(0, 0, w, h,
-                Color.parseColor("#F20B152C"), Color.parseColor("#F214264C"), Shader.TileMode.CLAMP));
-            stroke.setColor(Color.parseColor("#4060A5FA"));
+            fill.setShader(new LinearGradient(0, 0, w, h, Color.parseColor("#F50B152C"), Color.parseColor("#F5152952"), Shader.TileMode.CLAMP));
+            stroke.setColor(Color.parseColor("#4D60A5FA"));
+        } else if ("emerald".equals(style)) {
+            fill.setShader(new LinearGradient(0, 0, w, h, Color.parseColor("#F5071712"), Color.parseColor("#F50F3025"), Shader.TileMode.CLAMP));
+            stroke.setColor(Color.parseColor("#4D34D399"));
         } else if ("nothing".equals(style)) {
-            fill.setColor(Color.parseColor("#F5000000"));
+            fill.setColor(Color.parseColor("#FA000000"));
             stroke.setColor(Color.parseColor("#D71921"));
-            stroke.setStrokeWidth(3.5f);
         } else if ("light".equals(style)) {
-            fill.setColor(Color.parseColor("#F5F6F8FC"));
-            stroke.setColor(Color.parseColor("#1F0F172A"));
+            fill.setColor(Color.parseColor("#FAF6F8FC"));
+            stroke.setColor(Color.parseColor("#240F172A"));
         } else {
-            fill.setColor(Color.parseColor("#F2090A0F"));
-            stroke.setColor(Color.parseColor("#26FFFFFF"));
+            fill.setColor(Color.parseColor("#F50B0C11"));
+            stroke.setColor(Color.parseColor("#2BFFFFFF"));
         }
-
         c.drawRoundRect(r, rad, rad, fill);
         c.drawRoundRect(r, rad, rad, stroke);
         return bmp;
@@ -57,41 +96,123 @@ public class BilimWidgetProvider extends AppWidgetProvider {
             if (ids == null || ids.length == 0) return;
 
             SharedPreferences sp = ctx.getSharedPreferences("bos_widget", Context.MODE_PRIVATE);
-            String badge = sp.getString("badge", "BILIMOS");
-            String main = sp.getString("main", "Открой BilimOS");
-            String sub = sp.getString("sub", "@amirchekih");
-            String time = sp.getString("time", "");
+            String ttStr = sp.getString("ttJson", "{}");
             String avg = sp.getString("avg", "—");
+            int c5 = sp.getInt("c5", 0);
+            int c4 = sp.getInt("c4", 0);
+            String gpa = sp.getString("gpa", "—");
+            String qLabel = sp.getString("qLabel", "BILIMOS");
             String style = sp.getString("style", "oled");
             String accent = sp.getString("accent", "#3B82F6");
+            boolean showAvg = sp.getBoolean("showAvg", true);
+
+            Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("GMT+05:00"));
+            int dw = cal.get(Calendar.DAY_OF_WEEK) - 1;
+            int nowM = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
+            int nextDw = (dw == 0 || dw == 6) ? 1 : dw + 1;
+            long nextRefreshMs = 20 * 60_000L;
+
+            String badge = "BILIMOS • " + qLabel;
+            String main = (c5 + c4 > 0) ? ("Пятёрок: " + c5 + " • Четвёрок: " + c4) : "Расписание не загружено";
+            String sub = (c5 + c4 > 0) ? ("GPA " + gpa + " • Нажми чтобы открыть") : "Открой BilimOS → Уроки";
+            String time = "";
+
+            try {
+                JSONObject tt = new JSONObject(ttStr);
+                JSONArray today = (dw >= 1 && dw <= 6) ? tt.optJSONArray(String.valueOf(dw)) : null;
+                boolean found = false;
+
+                if (today != null && today.length() > 0) {
+                    for (int i = 0; i < today.length(); i++) {
+                        JSONObject l = today.getJSONObject(i);
+                        int st = toMin(l.optString("st", ""));
+                        int en = toMin(l.optString("en", ""));
+                        if (st < 0 || en < 0) continue;
+                        String nm = l.optString("nm", "Урок");
+                        String rm = l.optString("rm", "");
+
+                        if (nowM >= st && nowM < en) {
+                            int lf = en - nowM;
+                            nextRefreshMs = Math.min(lf, 5) * 60_000L;
+                            badge = "ИДЁТ • " + l.optString("st") + "–" + l.optString("en");
+                            main = nm + (rm.isEmpty() ? "" : " (каб. " + rm + ")");
+                            time = "ост. " + lf + "м";
+                            StringBuilder sb = new StringBuilder();
+                            for (int j = i + 1; j < Math.min(today.length(), i + 4); j++) {
+                                JSONObject nx = today.getJSONObject(j);
+                                if (sb.length() > 0) sb.append(" → ");
+                                sb.append(nx.optString("nm")).append(" (").append(nx.optString("st")).append(")");
+                            }
+                            sub = sb.length() > 0 ? ("Далее: " + sb) : "Последний урок на сегодня";
+                            found = true;
+                            break;
+                        } else if (nowM < st) {
+                            int lf = st - nowM;
+                            nextRefreshMs = Math.min(lf, 5) * 60_000L;
+                            badge = (i == 0 ? "СКОРО 1-Й УРОК" : "ПЕРЕМЕНА") + " • " + DAYS[dw];
+                            main = nm + " (" + l.optString("st") + ")";
+                            time = "через " + lf + "м";
+                            StringBuilder sb = new StringBuilder();
+                            if (!rm.isEmpty()) sb.append("Каб. ").append(rm);
+                            for (int j = i + 1; j < Math.min(today.length(), i + 3); j++) {
+                                if (sb.length() > 0) sb.append(" • ");
+                                sb.append(today.getJSONObject(j).optString("nm"));
+                            }
+                            sub = sb.length() > 0 ? sb.toString() : "Подготовься к уроку";
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+                if (!found) {
+                    JSONArray tom = tt.optJSONArray(String.valueOf(nextDw));
+                    if (tom != null && tom.length() > 0) {
+                        JSONObject f = tom.getJSONObject(0);
+                        badge = "ЗАВТРА (" + DAYS[nextDw] + ") • " + tom.length() + " УР.";
+                        main = "1. " + f.optString("nm") + " (" + f.optString("st") + ")";
+                        StringBuilder sb = new StringBuilder();
+                        for (int j = 1; j < Math.min(tom.length(), 5); j++) {
+                            if (sb.length() > 0) sb.append(" • ");
+                            sb.append(j + 1).append(". ").append(tom.getJSONObject(j).optString("nm"));
+                        }
+                        sub = sb.length() > 0 ? sb.toString() : "@amirchekih";
+                    }
+                }
+            } catch (Exception ignored) {}
 
             boolean light = "light".equals(style);
             if ("nothing".equals(style)) accent = "#D71921";
-
+            else if ("emerald".equals(style)) accent = "#10B981";
             int acCol;
             try { acCol = Color.parseColor(accent); } catch (Exception e) { acCol = Color.parseColor("#3B82F6"); }
             int txCol = light ? Color.parseColor("#0F172A") : Color.parseColor("#F5F5F7");
-            int muCol = light ? Color.parseColor("#64748B") : Color.parseColor("#8E8E93");
+            int muCol = light ? Color.parseColor("#64748B") : Color.parseColor("#94A3B8");
 
             Intent it = new Intent(ctx, MainActivity.class);
             it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
             PendingIntent pi = PendingIntent.getActivity(ctx, 0, it, fl);
 
-            RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_bilimos);
-            rv.setImageViewBitmap(R.id.w_bg, drawBg(style));
-            rv.setTextViewText(R.id.w_badge, badge);
-            rv.setTextColor(R.id.w_badge, acCol);
-            rv.setTextViewText(R.id.w_main, main);
-            rv.setTextColor(R.id.w_main, txCol);
-            rv.setTextViewText(R.id.w_sub, sub);
-            rv.setTextColor(R.id.w_sub, muCol);
-            rv.setTextViewText(R.id.w_time, time);
-            rv.setTextColor(R.id.w_time, acCol);
-            rv.setTextViewText(R.id.w_avg, avg);
-            rv.setOnClickPendingIntent(R.id.w_root, pi);
+            for (int id : ids) {
+                Bundle opt = awm.getAppWidgetOptions(id);
+                int wDp = opt != null ? opt.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 260) : 260;
+                int hDp = opt != null ? opt.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 90) : 90;
 
-            awm.updateAppWidget(ids, rv);
+                RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_bilimos);
+                rv.setImageViewBitmap(R.id.w_bg, drawBg(style, wDp, hDp));
+                rv.setTextViewText(R.id.w_badge, badge);
+                rv.setTextColor(R.id.w_badge, acCol);
+                rv.setTextViewText(R.id.w_main, main);
+                rv.setTextColor(R.id.w_main, txCol);
+                rv.setTextViewText(R.id.w_sub, sub);
+                rv.setTextColor(R.id.w_sub, muCol);
+                rv.setTextViewText(R.id.w_time, time);
+                rv.setTextColor(R.id.w_time, acCol);
+                rv.setTextViewText(R.id.w_avg, showAvg ? avg : "");
+                rv.setOnClickPendingIntent(R.id.w_root, pi);
+                awm.updateAppWidget(id, rv);
+            }
+            scheduleTick(ctx, nextRefreshMs);
         } catch (Exception ignored) {}
     }
 }
