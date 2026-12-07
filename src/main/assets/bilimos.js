@@ -1,9 +1,10 @@
 (function () {
     'use strict';
-    const VER = '2.0.5 // Cullinan';
+    const VER = '2.0.7 // Cullinan';
     const LS = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
     const SS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const toArr = v => Array.isArray(v) ? v.filter(Boolean) : Object.values(v || {}).filter(Boolean);
 
     const SHIFTS = {
         s1_800:  { n: '1 смена (08:00)', t: ['08:00', '08:50', '09:40', '10:35', '11:25', '12:15', '13:05', '13:55'] },
@@ -33,32 +34,38 @@
         const x = String(s).trim();
         const dm = x.match(/^(\d{1,2})[\.\/](\d{1,2})[\.\/](\d{4})/);
         if (dm) return `${dm[3]}-${dm[2].padStart(2, '0')}-${dm[1].padStart(2, '0')}`;
-        const shortDm = x.match(/^(\d{1,2})[\.\/](\d{1,2})(?:$|\s|,)/);
-        if (shortDm) {
-            const yr = new Date(Date.now() + 18e6).getUTCFullYear();
-            return `${yr}-${shortDm[2].padStart(2, '0')}-${shortDm[1].padStart(2, '0')}`;
-        }
         const ym = x.match(/^(\d{4})[-\/](\d{2})[-\/](\d{2})(?:$|[T\s](?!.*Z))/);
         if (ym) return `${ym[1]}-${ym[2]}-${ym[3]}`;
-        const d = new Date(x);
-        return isNaN(d) ? '' : new Date(d.getTime() + 18e6).toISOString().slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}T/.test(x)) {
+            const d = new Date(x);
+            return isNaN(d) ? '' : new Date(d.getTime() + 18e6).toISOString().slice(0, 10);
+        }
+        return '';
     };
-    const toDow = s => {
+    const toDow = (s, allowShort = false) => {
         if (s == null) return -1;
         const low = String(s).trim().toLowerCase();
-        const txtDays = {
-            'monday': 1, 'mon': 1, 'понедельник': 1, 'пн': 1, 'дүйсенбі': 1, 'дс': 1,
-            'tuesday': 2, 'tue': 2, 'вторник': 2, 'вт': 2, 'сейсенбі': 2, 'сс': 2,
-            'wednesday': 3, 'wed': 3, 'среда': 3, 'ср': 3, 'сәрсенбі': 3, 'срб': 3,
-            'thursday': 4, 'thu': 4, 'четверг': 4, 'чт': 4, 'бейсенбі': 4, 'бс': 4,
-            'friday': 5, 'fri': 5, 'пятница': 5, 'пт': 5, 'жұма': 5, 'жм': 5,
-            'saturday': 6, 'sat': 6, 'суббота': 6, 'сб': 6, 'сенбі': 6, 'сн': 6
+        const full = {
+            monday: 1, понедельник: 1, 'дүйсенбі': 1, tuesday: 2, вторник: 2, 'сейсенбі': 2,
+            wednesday: 3, среда: 3, 'сәрсенбі': 3, thursday: 4, четверг: 4, 'бейсенбі': 4,
+            friday: 5, пятница: 5, 'жұма': 5, saturday: 6, суббота: 6, 'сенбі': 6
         };
-        if (txtDays[low]) return txtDays[low];
+        if (full[low]) return full[low];
+        if (allowShort) {
+            const sh = { mon: 1, пн: 1, дс: 1, tue: 2, вт: 2, сс: 2, wed: 3, ср: 3, thu: 4, чт: 4, бс: 4, fri: 5, пт: 5, жм: 5, sat: 6, сб: 6, сн: 6 };
+            if (sh[low]) return sh[low];
+        }
         const kd = kzDate(s);
         if (!kd) return -1;
         const [y, m, d] = kd.split('-').map(Number);
         return new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay();
+    };
+    const dateDistDays = kd => {
+        if (!kd) return 9999;
+        const [y, m, d] = kd.split('-').map(Number);
+        const now = new Date(Date.now() + 18e6);
+        const todayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 12);
+        return Math.abs(Math.round((Date.UTC(y, m - 1, d, 12) - todayMs) / 864e5));
     };
     const parseHM = v => {
         const m = String(v || '').match(/(\d{1,2}):(\d{2})/);
@@ -66,12 +73,13 @@
         const h = +m[1], n = +m[2];
         return (h <= 23 && n <= 59) ? String(h).padStart(2, '0') + ':' + String(n).padStart(2, '0') : '';
     };
+    const t2m = s => { const [h, m] = (parseHM(s) || '00:00').split(':').map(Number); return h * 60 + m; };
     const addM = (t, m) => {
         const [h, n] = (parseHM(t) || '08:30').split(':').map(Number);
         const x = h * 60 + n + m;
         return String(Math.floor(x / 60) % 24).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0');
     };
-    const isDateKey = s => /^(\d{4}[-\/]\d{2}[-\/]\d{2}|\d{1,2}[\.\/]\d{1,2}(?:[\.\/]\d{4})?)/.test(String(s || '').trim());
+    const isDateKey = s => /^(\d{4}[-\/]\d{2}[-\/]\d{2}|\d{1,2}[\.\/]\d{1,2}[\.\/]\d{4})/.test(String(s || '').trim());
     const qOf = (ds, u = '') => {
         const q = String(u).match(/[?&](?:quarter|quarterNumber|period)=([1-4])/i);
         if (q) return +q[1];
@@ -91,10 +99,10 @@
         return (t.includes('soch') || t.includes('тжб') || t.includes('соч')) ? 'soch'
             : (t.includes('sor') || t.includes('бжб') || t.includes('сор')) ? 'sor' : '';
     };
-    const isLessonObj = n => n && typeof n === 'object' && (
+    const isLessonObj = n => n && typeof n === 'object' && !('schedules' in n) && !('formattedScore' in n) && (
         'lessonNumber' in n || 'lesson_number' in n || 'timeStart' in n || 'startTime' in n ||
         'start_time' in n || 'beginTime' in n || 'cabinet' in n || 'room' in n || 'classroom' in n ||
-        'subjectId' in n || 'subject_id' in n || 'subject' in n || 'teacher' in n || 'teacherName' in n || 'homework' in n
+        'subjectId' in n || 'subject_id' in n || 'subject' in n || 'teacher' in n || 'teacherName' in n
     );
     const pickLoc = o => {
         if (!o) return '';
@@ -102,16 +110,14 @@
         if (typeof o !== 'object') return '';
         return String(o.nameRu || o.nameKz || o.name || o.ru || o.kz || o.en || o.titleRu || o.titleKz || o.title || o.shortName || '').trim();
     };
-    const pickName = (n, inLessonList = false) => {
-        if (!n || typeof n !== 'object') return '';
+    const pickName = (n, inList = false) => {
+        if (!n || typeof n !== 'object' || 'schedules' in n || 'formattedScore' in n) return '';
         const direct = pickLoc(n.subject) || pickLoc(n.discipline)
             || n.subjectName || n.subject_name || n.subjectNameRu || n.subjectNameKz || n.subjectTitle || n.disciplineName || '';
         if (direct && typeof direct === 'string') return direct.trim();
-        if (inLessonList || isLessonObj(n)) {
-            const fb = n.nameRu || n.nameKz || n.name || n.titleRu || n.titleKz || n.title || n.lessonName || n.ru || n.kz || '';
-            if (fb && typeof fb === 'string' && fb.length > 1 && fb.length < 75 && !/^\d+$/.test(fb.trim())) {
-                return fb.trim();
-            }
+        if (inList || isLessonObj(n)) {
+            const fb = n.nameRu || n.nameKz || n.name || n.titleRu || n.titleKz || n.title || n.lessonName || '';
+            if (fb && typeof fb === 'string' && fb.length > 1 && fb.length < 75 && !/^\d+$/.test(fb.trim())) return fb.trim();
         }
         return '';
     };
@@ -119,7 +125,7 @@
         ? cfg.cBells : (SHIFTS[cfg.shift] || SHIFTS.s2_1400).t;
 
     const getPet = () => {
-        const p = Object.assign({ n: 'Пиксель', xp: 0, lv: 1, h: 85, c: 30, g: 'auto', owned: [], daily: '', lastT: Date.now(), tr: { k: 1, b: 0, s: 0 }, seen: [], foc: 0 }, LS('bos_pet21', LS('bos_pet20', LS('bos_pet19', LS('bos_pet9', {})))));
+        const p = Object.assign({ n: 'Пиксель', xp: 0, lv: 1, h: 85, c: 30, g: 'auto', owned: [], daily: '', lastT: Date.now(), tr: { k: 1, b: 0, s: 0 }, seen: [], foc: 0 }, LS('bos_pet21', LS('bos_pet20', LS('bos_pet19', {}))));
         if (!Array.isArray(p.owned)) p.owned = [];
         if (!Array.isArray(p.seen)) p.seen = [];
         if (!p.tr) p.tr = { k: 1, b: 0, s: 0 };
@@ -140,42 +146,48 @@
         return g;
     };
 
-    // --- TRIPLE-LAYER SCHEDULE & GRADES INTERCEPTOR ---
-    if (!window.__bosH25) {
-        window.__bosH25 = true;
+    // --- CLEAN SCHEDULE & GRADES ENGINE ---
+    if (!window.__bosH27) {
+        window.__bosH27 = true;
         window.__bosAuth = null;
         window.__bosLog = [];
-        window.__bosS = Object.assign({ sub: {}, mk: {}, meta: {}, tt: {}, urls: [] }, LS('bos_v21', LS('bos_v20', LS('bos_v19', LS('bos_v18', LS('bos_v17', {}))))));
-        ['sub', 'mk', 'meta', 'tt'].forEach(k => { if (!window.__bosS[k]) window.__bosS[k] = {}; });
+        const seenUrlT = {};
+        window.__bosS = Object.assign({ sub: {}, mk: {}, meta: {}, tt: {}, ttDate: {}, urls: [] }, LS('bos_v21', LS('bos_v20', {})));
+        ['sub', 'mk', 'meta', 'tt', 'ttDate'].forEach(k => { if (!window.__bosS[k]) window.__bosS[k] = {}; });
 
         const pushLog = (u, info) => {
-            const cleanU = String(u || 'json').replace(/^https?:\/\/[^/]+/, '');
+            const cleanU = String(u || 'dom').replace(/^https?:\/\/[^/]+/, '');
             if (window.__bosLog[0]?.u === cleanU && window.__bosLog[0]?.info === info) return;
             window.__bosLog.unshift({ t: new Date().toTimeString().slice(0, 8), u: cleanU, info });
             if (window.__bosLog.length > 30) window.__bosLog.pop();
         };
 
-        const mergeDaySlots = (dw, newSlots) => {
+        const replaceDayClean = (dw, list, srcDate, isDom = false) => {
             const S = window.__bosS;
-            const cur = Object.assign({}, S.tt[dw] || {});
-            let added = 0;
-            Object.entries(newSlots).forEach(([st, v]) => {
-                // Keep manual entries untouched
-                const existingMan = Object.values(cur).find(x => x?.man && (x.st === st || x.num === v.num));
-                if (existingMan) return;
-                // Remove old auto slot with same lesson number or identical subject at adjacent time to avoid duplicates
-                Object.keys(cur).forEach(oldSt => {
-                    const old = cur[oldSt];
-                    if (old && !old.man && (old.num === v.num || (old.nm === v.nm && oldSt === st))) {
-                        if (oldSt !== st) delete cur[oldSt];
-                    }
-                });
-                if (!cur[st] || cur[st].nm !== v.nm || cur[st].rm !== v.rm) added++;
-                cur[st] = v;
+            const prev = toArr(S.tt[dw]);
+            const prevAuto = prev.filter(x => !x.man);
+            if (isDom && prevAuto.length >= list.length) return 0; // Never overwrite richer API data with DOM
+            if (srcDate && S.ttDate[dw] && S.ttDate[dw] !== srcDate) {
+                // Prefer date closer to today (current week)
+                if (dateDistDays(srcDate) > dateDistDays(S.ttDate[dw]) && prevAuto.length >= 2) return 0;
+            }
+            const manuals = prev.filter(x => x.man);
+            const seen = new Set(), out = [];
+            list.sort((a, b) => (a.num || 99) - (b.num || 99) || t2m(a.st) - t2m(b.st));
+            list.forEach((l, i) => {
+                const key = `${l.st}|${l.nm.toLowerCase()}`;
+                if (seen.has(key)) return;
+                seen.add(key);
+                out.push({ ...l, uid: `a_${dw}_${i}_${l.st}` });
             });
-            S.tt[dw] = cur;
-            return added;
+            manuals.forEach(m => out.push(m));
+            out.sort((a, b) => t2m(a.st) - t2m(b.st) || (a.num || 99) - (b.num || 99));
+            S.tt[dw] = out;
+            if (srcDate) S.ttDate[dw] = srcDate;
+            return out.filter(x => !x.man).length;
         };
+
+        const loadedDaysCount = () => [1, 2, 3, 4, 5, 6].filter(d => toArr(window.__bosS.tt[d]).length > 0).length;
 
         let svT = null, rtT = null, gM = false, gL = 0, gC = 0;
         const flush = (m, lCnt, coins) => {
@@ -186,21 +198,24 @@
                 const gm = gM, gl = gL, gc = gC; gM = false; gL = 0; gC = 0;
                 window.__bosData?.(gm, gl > 0, gc);
                 const wm = sessionStorage.getItem('bos_web');
-                if ((wm === 'm' && gm) || (wm === 'l' && gl >= 4)) {
+                if ((wm === 'm' && gm) || (wm === 'l' && gl > 0 && loadedDaysCount() >= 5)) {
                     clearTimeout(rtT);
-                    rtT = setTimeout(() => { sessionStorage.removeItem('bos_web'); window.__bosRet?.(wm); }, 1600);
+                    rtT = setTimeout(() => { sessionStorage.removeItem('bos_web'); window.__bosRet?.(wm); }, 1500);
                 }
             }, 160);
         };
 
         function ingest(u, res) {
             if (!res || typeof res !== 'object') return;
-            const S = window.__bosS, cfg = LS('bos_cfg21', LS('bos_cfg20', { shift: '', dur: 45 }));
+            const urlStr = String(u || '');
+            if (!urlStr) return;
+            seenUrlT[urlStr] = Date.now();
+
+            const S = window.__bosS, cfg = LS('bos_cfg25', LS('bos_cfg21', { shift: '', dur: 45 }));
             const bells = getBells(cfg), dur = cfg.dur || 45;
             let ch = false, m = false, lCnt = 0, coins = 0;
-            const urlStr = String(u || '');
 
-            if ((urlStr.includes('/diary') || urlStr.includes('/schedule') || urlStr.includes('/timetable') || urlStr.includes('/lesson')) && urlStr.startsWith('http') && !S.urls.includes(urlStr)) {
+            if (/\/(diary|schedule|timetable|lesson)/i.test(urlStr) && urlStr.startsWith('http') && !S.urls.includes(urlStr)) {
                 S.urls.push(urlStr); if (S.urls.length > 25) S.urls.shift();
             }
             const data = res.data !== undefined ? res.data : res, urlQ = qOf('', urlStr), defQ = urlQ || curQNow();
@@ -222,12 +237,14 @@
                     S.sub[id] = { id, name: nm, pt: it.periodType || pv.pt || 'quarter', st: it.scoreType || pv.st || 'mark', sL: Object.values(sM), cL: Object.values(cM) };
                     ch = true;
                 });
+                return ch && flush(false, 0, 0);
             }
             if (urlStr.includes('/subjects') && Array.isArray(data)) {
                 data.forEach(it => {
                     const id = String(it.subjectId || it.id || ''), nm = pickName(it, true) || '';
                     if (id && nm) { S.sub[id] = Object.assign({ id, pt: 'quarter', st: 'mark', sL: [], cL: [] }, S.sub[id] || {}, { name: nm }); ch = true; }
                 });
+                return ch && flush(false, 0, 0);
             }
             if (urlStr.includes('/diary/quarter') && data && !Array.isArray(data)) {
                 Object.entries(data).forEach(([k, r]) => {
@@ -238,148 +255,148 @@
                     if (!S.mk[k]) coins += rewardPet(k, r);
                     S.mk[k] = r; ch = m = true;
                 });
+                return ch && flush(m, 0, coins);
             }
-            if (!urlStr.includes('/diary/quarter') && !urlStr.includes('/subjects') && !urlStr.includes('/summary') && !urlStr.includes('cdn-cgi') && !urlStr.includes('/auth') && !urlStr.includes('/login') && !urlStr.includes('/news')) {
-                const batch = {}, seq = {};
-                const urlDateMatch = urlStr.match(/[?&](?:date|startDate|from|weekStart|day)=([^&]+)/i);
-                const urlDw = urlDateMatch ? toDow(decodeURIComponent(urlDateMatch[1])) : -1;
 
-                const walk = (n, pD, pW, inList) => {
-                    if (!n || typeof n !== 'object') return;
-                    if (Array.isArray(n)) return n.forEach(el => walk(el, pD, pW, inList));
-                    const oD = n.date || n.lessonDate || n.lesson_date || n.dayDate || n.scheduleDate || n.day || n.weekDayName || '';
-                    const cD = (isDateKey(oD) || toDow(oD) >= 1) ? oD : pD;
-                    let dw = cD ? toDow(cD) : -1;
-                    if (dw < 1 || dw > 6) {
-                        const rw = n.dayOfWeek ?? n.weekDay ?? n.day_of_week ?? n.dayNumber ?? n.weekday;
-                        const parsedDw = toDow(rw);
-                        if (parsedDw >= 1 && parsedDw <= 6) dw = parsedDw;
-                        else if (Number(rw) >= 1 && Number(rw) <= 6) dw = Number(rw);
-                    }
-                    if (dw < 1 || dw > 6) dw = pW;
+            if (/\/(summary|estimates|marks|grades|auth|login|news|notifications|user|profile|settings|homework|chat)/i.test(urlStr) || urlStr.includes('cdn-cgi')) return;
 
-                    const nm = pickName(n, inList);
-                    if (nm && dw >= 1 && dw <= 6) {
-                        seq[dw] = (seq[dw] || 0) + 1;
-                        const num = Number(n.lessonNumber || n.lesson_number || n.number || n.order || n.position || n.index) || seq[dw];
-                        const st = parseHM(n.timeStart || n.startTime || n.start_time || n.beginTime || n.start || n.time) || bells[num - 1] || addM(bells[0], (num - 1) * (dur + 10));
-                        const en = parseHM(n.timeEnd || n.endTime || n.end_time || n.end) || addM(st, dur);
-                        const rm = pickLoc(n.cabinet) || pickLoc(n.room) || pickLoc(n.classroom) || String(n.cabinetNumber || n.roomNumber || '');
-                        batch[dw] = batch[dw] || {};
-                        batch[dw][st] = { st, en, num, id: String(n.subjectId || n.subject_id || nm), nm: String(nm), rm, man: false };
-                        return;
-                    }
-                    Object.entries(n).forEach(([k, v]) => {
-                        if (!v || typeof v !== 'object') return;
-                        const kLow = k.toLowerCase();
-                        const nextInList = inList || kLow.includes('lesson') || kLow.includes('schedule') || kLow.includes('item') || kLow.includes('timetable') || kLow.includes('slot');
-                        const kNum = Number(k);
-                        const kDw = toDow(k);
-                        const nextDw = (kDw >= 1 && kDw <= 6) ? kDw : (kNum >= 1 && kNum <= 6 && !Array.isArray(n) ? kNum : dw);
-                        walk(v, isDateKey(k) ? k : cD, nextDw, nextInList);
-                    });
-                };
-                walk(data, '', (urlDw >= 1 && urlDw <= 6) ? urlDw : -1, false);
-                const foundDays = Object.keys(batch);
-                if (foundDays.length) {
-                    let parsedTotal = 0;
-                    Object.entries(batch).forEach(([dw, slots]) => {
-                        parsedTotal += Object.keys(slots).length;
-                        lCnt += mergeDaySlots(dw, slots);
-                        ch = true;
-                    });
-                    pushLog(urlStr || 'JSON.parse', `+${parsedTotal} ур. (дни: ${foundDays.join(',')})`);
-                } else if (urlStr && (urlStr.includes('/diary') || urlStr.includes('/schedule') || urlStr.includes('/lesson') || urlStr.includes('/timetable'))) {
-                    const sample = Array.isArray(data) ? data[0] : data;
-                    pushLog(urlStr, '0 ур. ключи: ' + (sample && typeof sample === 'object' ? Object.keys(sample).slice(0, 6).join(',') : typeof data));
+            // Group strictly by YYYY-MM-DD date first (prevents multi-week scrambling!)
+            const byDate = {}, byDw = {};
+            const urlDateM = urlStr.match(/[?&](?:date|startDate|from|weekStart|day)=([^&]+)/i);
+            const urlKd = urlDateM ? kzDate(decodeURIComponent(urlDateM[1])) : '';
+
+            const walk = (n, pKd, pW, inList) => {
+                if (!n || typeof n !== 'object') return;
+                if (Array.isArray(n)) return n.forEach(el => walk(el, pKd, pW, inList));
+                const oD = n.date || n.lessonDate || n.lesson_date || n.dayDate || n.scheduleDate || '';
+                const cKd = kzDate(oD) || pKd;
+                let dw = cKd ? toDow(cKd) : -1;
+                if (dw < 1 || dw > 6) {
+                    const rw = n.dayOfWeek ?? n.weekDay ?? n.day_of_week ?? n.dayNumber ?? n.weekday ?? n.weekDayName;
+                    const pd = toDow(rw, true);
+                    if (pd >= 1 && pd <= 6) dw = pd;
+                    else if (Number(rw) >= 1 && Number(rw) <= 6) dw = Number(rw);
                 }
+                if (dw < 1 || dw > 6) dw = pW;
+
+                const nm = pickName(n, inList);
+                if (nm && dw >= 1 && dw <= 6 && !n.isCanceled && !n.deleted) {
+                    const bucket = cKd ? (byDate[cKd] = byDate[cKd] || { dw, arr: [] }) : (byDw[dw] = byDw[dw] || { dw, arr: [] });
+                    const num = Number(n.lessonNumber || n.lesson_number || n.number || n.order || n.position || n.index) || (bucket.arr.length + 1);
+                    const rawSt = parseHM(n.timeStart || n.startTime || n.start_time || n.beginTime || n.start || n.time);
+                    const rawEn = parseHM(n.timeEnd || n.endTime || n.end_time || n.end);
+                    const st = rawSt || bells[num - 1] || addM(bells[0], (num - 1) * (dur + 10));
+                    const en = rawEn || addM(st, dur);
+                    const rm = pickLoc(n.cabinet) || pickLoc(n.room) || pickLoc(n.classroom) || String(n.cabinetNumber || n.roomNumber || '');
+                    bucket.arr.push({ st, en, num, id: String(n.subjectId || n.subject_id || nm), nm: String(nm), rm, man: false });
+                    return;
+                }
+                Object.entries(n).forEach(([k, v]) => {
+                    if (!v || typeof v !== 'object') return;
+                    const kLow = k.toLowerCase();
+                    const nextInList = inList || /lesson|schedule|item|timetable|slot/.test(kLow);
+                    const kKd = isDateKey(k) ? kzDate(k) : cKd;
+                    const kDw = toDow(k, true);
+                    const kNum = (!Array.isArray(n) && /^[1-6]$/.test(k)) ? +k : -1;
+                    const nextDw = kKd ? toDow(kKd) : (kDw >= 1 ? kDw : (kNum >= 1 ? kNum : dw));
+                    walk(v, kKd, nextDw, nextInList);
+                });
+            };
+            walk(data, urlKd, urlKd ? toDow(urlKd) : -1, false);
+
+            // Pick best single date per weekday (closest to today's week)
+            const chosenByDw = {};
+            Object.entries(byDate).forEach(([kd, obj]) => {
+                if (!obj.arr.length || obj.dw < 1 || obj.dw > 6) return;
+                const ex = chosenByDw[obj.dw];
+                if (!ex || dateDistDays(kd) < dateDistDays(ex.kd)) chosenByDw[obj.dw] = { kd, arr: obj.arr };
+            });
+            Object.entries(byDw).forEach(([dw, obj]) => {
+                if (!chosenByDw[dw] && obj.arr.length) chosenByDw[dw] = { kd: '', arr: obj.arr };
+            });
+
+            const days = Object.keys(chosenByDw);
+            if (days.length) {
+                let total = 0;
+                days.forEach(dw => {
+                    const cnt = replaceDayClean(dw, chosenByDw[dw].arr, chosenByDw[dw].kd, false);
+                    if (cnt > 0) { total += cnt; lCnt += cnt; ch = true; }
+                });
+                pushLog(urlStr, `+${total} ур. (дни: ${days.join(',')})`);
+            } else if (/\/(diary|schedule|lesson|timetable)/i.test(urlStr)) {
+                const sample = Array.isArray(data) ? data[0] : data;
+                pushLog(urlStr, '0 ур. ключи: ' + (sample && typeof sample === 'object' ? Object.keys(sample).slice(0, 6).join(',') : typeof data));
             }
             if (ch) flush(m, lCnt, coins);
         }
 
-        // Hook JSON.parse safely so axios/fetch/Response.json/hydrated payloads are all captured
-        const origParse = JSON.parse;
-        let inParse = false;
-        JSON.parse = function (txt, rev) {
-            const out = origParse.call(this, txt, rev);
-            if (!inParse && out && typeof out === 'object' && typeof txt === 'string' && txt.length > 25) {
-                inParse = true;
-                try { ingest('', out); } catch {} finally { inParse = false; }
-            }
-            return out;
+        // Native Java onLoadResource hint receiver — replays missed early API calls immediately
+        window.__bosHintUrl = u => {
+            if (!u || (seenUrlT[u] && Date.now() - seenUrlT[u] < 3500)) return;
+            seenUrlT[u] = Date.now();
+            const h = window.__bosAuth ? { Authorization: window.__bosAuth } : {};
+            fetch(u, { credentials: 'include', headers: h }).catch(() => {});
         };
 
         window.__bosReplayPerf = async () => {
             try {
                 const entries = performance.getEntriesByType?.('resource') || [];
                 const apiUrls = [...new Set(entries.map(e => e.name).filter(u =>
-                    u.includes('bilimclass.kz') &&
-                    (u.includes('/diary') || u.includes('/schedule') || u.includes('/lesson') || u.includes('/timetable')) &&
+                    u.includes('bilimclass.kz') && /\/(diary|schedule|lesson|timetable)/i.test(u) &&
                     !/\.(js|css|png|jpg|svg|woff2?)(\?|$)/i.test(u)
                 ))];
                 const h = window.__bosAuth ? { Authorization: window.__bosAuth } : {};
-                for (const u of apiUrls) {
-                    await fetch(u, { credentials: 'include', headers: h }).catch(() => {});
-                }
+                for (const u of apiUrls) await fetch(u, { credentials: 'include', headers: h }).catch(() => {});
                 return apiUrls.length;
             } catch { return 0; }
         };
 
+        // Manual-only smart DOM scraper (strictly ignores short Пн/Вт/Ср tab strips!)
         window.__bosScrapeDom = () => {
-            const S = window.__bosS, cfg = LS('bos_cfg21', LS('bos_cfg20', { shift: '', dur: 45 }));
+            const S = window.__bosS, cfg = LS('bos_cfg25', LS('bos_cfg21', { shift: '', dur: 45 }));
             const bells = getBells(cfg), dur = cfg.dur || 45;
             const subNames = Object.values(S.sub || {}).map(x => x.name).filter(Boolean);
-            let added = 0;
-            const text = document.body?.innerText || '';
-            const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
-            let curDw = -1, seq = 0;
+            const lines = (document.body?.innerText || '').split('\n').map(l => l.trim()).filter(Boolean);
             const badLine = /^(дз|домашн|задани|оценк|балл|дневник|расписан|недел|четверт|кабинет|учител|показать|скрыть|скачать|файл|сегодня|завтра|вчера|\d+[\.,]\d+|\d+\/\d+)$/i;
+            const found = {};
+            let curDw = -1, seq = 0;
 
             for (let i = 0; i < lines.length; i++) {
-                const low = lines[i].toLowerCase();
-                const dHead = toDow(low.split(/[\s,]+/)[0]) > 0 ? toDow(low.split(/[\s,]+/)[0]) : toDow(low.split(/[\s,]+/).pop());
-                if (dHead >= 1 && dHead <= 6 && low.length < 32) { curDw = dHead; seq = 0; continue; }
-
-                if (curDw >= 1 && curDw <= 6) {
-                    const batch = {};
-                    // Pattern 1: "08:00 - 08:45" followed by Subject Name
-                    const tmRange = lines[i].match(/^(\d{1,2}:\d{2})\s*[-–—]\s*(\d{1,2}:\d{2})$/);
-                    if (tmRange && lines[i + 1] && !badLine.test(lines[i + 1]) && lines[i + 1].length > 2) {
-                        const st = parseHM(tmRange[1]), en = parseHM(tmRange[2]), nm = lines[i + 1];
-                        batch[st] = { st, en, num: ++seq, id: nm, nm, rm: '', man: false };
-                        added += mergeDaySlots(curDw, batch);
-                        i++; continue;
-                    }
-                    // Pattern 2: "1. Алгебра" or "1 Алгебра"
-                    const numSub = lines[i].match(/^([1-8])[\.\)]?\s+([А-ЯӘІҢҒҮҰҚӨҺA-Za-z].{2,50})$/);
-                    if (numSub && !badLine.test(numSub[2])) {
-                        const num = +numSub[1], nm = numSub[2].trim();
-                        const st = bells[num - 1] || addM(bells[0], (num - 1) * (dur + 10)), en = addM(st, dur);
-                        batch[st] = { st, en, num, id: nm, nm, rm: '', man: false };
-                        added += mergeDaySlots(curDw, batch);
-                        continue;
-                    }
-                    // Pattern 3: Standalone lesson number "1" + time "08:00 - 08:45" + subject name
-                    if (/^[1-8]$/.test(lines[i]) && lines[i + 1] && /\d{1,2}:\d{2}/.test(lines[i + 1]) && lines[i + 2] && !badLine.test(lines[i + 2])) {
-                        const num = +lines[i], tms = lines[i + 1].match(/(\d{1,2}:\d{2})/g);
-                        const st = parseHM(tms?.[0]) || bells[num - 1] || addM(bells[0], (num - 1) * (dur + 10));
-                        const en = parseHM(tms?.[1]) || addM(st, dur);
-                        const nm = lines[i + 2];
-                        batch[st] = { st, en, num, id: nm, nm, rm: '', man: false };
-                        added += mergeDaySlots(curDw, batch);
-                        i += 2; continue;
-                    }
-                    // Pattern 4: Known subject from grades
-                    const matchedSub = subNames.find(sn => sn.toLowerCase() === low || (sn.length > 4 && low.startsWith(sn.toLowerCase())));
-                    if (matchedSub) {
-                        seq++;
-                        const st = bells[seq - 1] || addM(bells[0], (seq - 1) * (dur + 10)), en = addM(st, dur);
-                        batch[st] = { st, en, num: seq, id: matchedSub, nm: matchedSub, rm: '', man: false };
-                        added += mergeDaySlots(curDw, batch);
-                    }
+                const line = lines[i], low = line.toLowerCase();
+                const fullDateM = line.match(/(\d{2}\.\d{2}\.\d{4})/);
+                const fullDayW = toDow(low.split(/[\s,]+/)[0], false) > 0 ? toDow(low.split(/[\s,]+/)[0], false) : toDow(low.split(/[\s,]+/).pop(), false);
+                if (fullDateM) {
+                    const d = toDow(fullDateM[1]);
+                    if (d >= 1 && d <= 6) { curDw = d; seq = 0; continue; }
+                } else if (fullDayW >= 1 && fullDayW <= 6 && low.length < 34) {
+                    curDw = fullDayW; seq = 0; continue;
+                }
+                if (curDw < 1 || curDw > 6) continue;
+                const pushL = (st, en, num, nm) => {
+                    found[curDw] = found[curDw] || [];
+                    found[curDw].push({ st, en, num, id: nm, nm, rm: '', man: false });
+                };
+                const tmRange = line.match(/^(\d{1,2}:\d{2})\s*[-–—]\s*(\d{1,2}:\d{2})$/);
+                if (tmRange && lines[i + 1] && !badLine.test(lines[i + 1]) && lines[i + 1].length > 2) {
+                    pushL(parseHM(tmRange[1]), parseHM(tmRange[2]), ++seq, lines[i + 1]);
+                    i++; continue;
+                }
+                const numSub = line.match(/^([1-8])[\.\)]\s+([А-ЯӘІҢҒҮҰҚӨҺA-Za-z].{2,50})$/);
+                if (numSub && !badLine.test(numSub[2])) {
+                    const num = +numSub[1], st = bells[num - 1] || addM(bells[0], (num - 1) * (dur + 10));
+                    pushL(st, addM(st, dur), num, numSub[2].trim());
+                    continue;
+                }
+                const matchedSub = subNames.find(sn => sn.toLowerCase() === low);
+                if (matchedSub) {
+                    seq++;
+                    const st = bells[seq - 1] || addM(bells[0], (seq - 1) * (dur + 10));
+                    pushL(st, addM(st, dur), seq, matchedSub);
                 }
             }
-            if (added > 0) { SS('bos_v21', S); window.__bosData?.(false, true, 0); }
+            let added = 0;
+            Object.entries(found).forEach(([dw, arr]) => { added += replaceDayClean(dw, arr, '', true); });
+            if (added > 0) { SS('bos_v21', S); pushLog('DOM-сканер', `+${added} ур.`); window.__bosData?.(false, true, 0); }
             return added;
         };
 
@@ -391,7 +408,7 @@
             this.addEventListener('load', function () {
                 const tx = this.responseText?.trim();
                 if (this.__u && !isA(this.__u) && tx && (tx[0] === '{' || tx[0] === '[')) {
-                    try { ingest(this.__u, origParse(tx)); } catch {}
+                    try { ingest(this.__u, JSON.parse(tx)); } catch {}
                 }
             });
             return oS.apply(this, arguments);
@@ -407,11 +424,10 @@
                 }
             } catch {}
             return oF.apply(this, arguments).then(r => {
-                if (u && !isA(u)) r.clone().text().then(tx => { const t = tx.trim(); if (t[0] === '{' || t[0] === '[') ingest(u, origParse(t)); }).catch(() => {});
+                if (u && !isA(u)) r.clone().text().then(tx => { const t = tx.trim(); if (t[0] === '{' || t[0] === '[') ingest(u, JSON.parse(t)); }).catch(() => {});
                 return r;
             });
         };
-
         setTimeout(() => window.__bosReplayPerf?.(), 650);
     }
 
@@ -448,7 +464,6 @@
         const svCfg = () => SS('bos_cfg25', CFG);
         let bgData = '';
 
-        // 4 REVAMPED HIGH-CONTRAST GRADIENT THEMES (120 FPS)
         const BGS = {
             glass: {
                 n: 'Liquid Glass', l: 0, st: '#050816',
@@ -538,10 +553,10 @@
             #isl{position:fixed;top:10px;left:50%;transform:translate3d(-50%,0,0);border-radius:99px;padding:6px 15px;font-size:11.5px;font-weight:800;display:flex;align-items:center;gap:8px;z-index:20;white-space:nowrap;pointer-events:auto;cursor:pointer}
             #isl:active{transform:translate3d(-50%,0,0) scale3d(.95,.95,1)}
             .id{width:7px;height:7px;border-radius:50%;background:var(--gr);box-shadow:0 0 8px var(--gr)}
-            #fab-bar{position:fixed;bottom:14px;left:14px;right:14px;display:none;gap:8px;z-index:15;pointer-events:auto}
+            #fab-bar{position:fixed;bottom:14px;left:12px;right:12px;display:none;gap:7px;z-index:15;pointer-events:auto}
             #fab-bar.on{display:flex}
-            #fab{flex:1;background:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--actx);border:1px solid rgba(255,255,255,.35);border-radius:var(--rad);padding:13px 15px;font:800 13px inherit;display:flex;align-items:center;justify-content:space-between;box-shadow:0 8px 22px var(--ag)}
-            #fab-dom{background:var(--s1);color:var(--tx);border:1px solid var(--sp);border-radius:var(--rad);padding:0 14px;font:800 12px inherit;box-shadow:0 8px 20px rgba(0,0,0,.35)}
+            #fab{flex:1;background:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--actx);border:1px solid rgba(255,255,255,.35);border-radius:var(--rad);padding:12px 14px;font:800 12.5px inherit;display:flex;align-items:center;justify-content:space-between;gap:8px;box-shadow:0 8px 22px var(--ag)}
+            #fab-dom{background:var(--s1);color:var(--tx);border:1px solid var(--sp);border-radius:var(--rad);padding:0 13px;font:800 12px inherit;box-shadow:0 8px 20px rgba(0,0,0,.35)}
             .hd{padding:44px 16px 8px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
             .ht{font-size:26px;font-weight:900;letter-spacing:-.6px;color:var(--tx)}
             .cb{height:36px;padding:0 11px;border-radius:calc(var(--rad) * .6);color:var(--tx);display:inline-flex;align-items:center;justify-content:center;gap:5px;font:700 13px inherit}
@@ -557,7 +572,7 @@
             .b-lbl{font-size:9.5px;font-weight:800;letter-spacing:.75px;text-transform:uppercase;color:var(--mu);display:flex;align-items:center;justify-content:space-between;gap:4px}
             .cd{border-radius:var(--rad);padding:14px 15px;margin:0 0 10px}
             .row{display:flex;align-items:center;gap:10px}.bet{display:flex;justify-content:space-between;align-items:center;gap:8px}
-            .g2{display:grid;grid-template-columns:1fr 1fr;gap:9px}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.g5{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+            .g2{display:grid;grid-template-columns:1fr 1fr;gap:9px}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.g5{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
             .sl{font-size:10.5px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--mu);margin:13px 4px 7px;display:flex;justify-content:space-between}
             .sg{background:rgba(0,0,0,.22);border:1px solid var(--bd);border-radius:calc(var(--rad) * .62);padding:3px;display:flex;gap:3px}
             .sg button{flex:1;background:0;border:0;color:var(--mu);padding:6px 2px;border-radius:calc(var(--rad) * .48);font:800 11px inherit}
@@ -589,7 +604,7 @@
             .dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:4px}
         </style>
         <div id="isl" class="sp-glass"><span class="id"></span><span id="it">${VER}</span></div>
-        <div id="fab-bar"><button id="fab"><span id="fi">Ждём данные...</span><span>← В BilimOS</span></button><button id="fab-dom">Считать</button></div>
+        <div id="fab-bar"><button id="fab"><span id="fi">Ждём данные...</span><span>← BilimOS</span></button><button id="fab-dom">Считать</button></div>
         <div id="app">
             <div class="hd"><div class="ht" id="ht">Cullinan Hub</div>
             <div class="row" style="gap:6px"><button class="cb sp-glass" id="bfoc">⏱</button><button class="cb sp-glass" id="bs">↻</button><button class="cb sp-glass" id="bc">⚙</button></div></div>
@@ -625,7 +640,6 @@
         getBg().then(v => { if (v) { bgData = v; applyStyle(); } });
 
         const kz = () => new Date(Date.now() + 18e6), tKey = () => kz().toISOString().slice(0, 10);
-        const t2m = s => { const [h, m] = (parseHM(s) || '00:00').split(':').map(Number); return h * 60 + m; };
         const DAYS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'], TT = { home: 'Cullinan Hub', sched: 'Уроки', grades: 'Оценки', pet: 'Питомец' };
         const fmtD = s => { const kd = kzDate(s); return kd ? kd.slice(8, 10) + '.' + kd.slice(5, 7) : ''; };
         const base = () => 'https://www.bilimclass.kz' + ((location.pathname.match(/^\/\d{4}/) || [])[0] || '/2026');
@@ -648,53 +662,31 @@
                 t++; ctx.clearRect(0, 0, 120, 120);
                 const fr = sp.f[Math.floor(t / 10) % 2], blink = (t % 60) < 3;
                 if (petJump > 0) petJump = Math.max(0, petJump - 1.4);
-                const jy = Math.round(Math.sin(Math.min(1, petJump / 10) * Math.PI) * 14);
-                const px = 8, ox = 12, oy = 18 - jy;
-
+                const jy = Math.round(Math.sin(Math.min(1, petJump / 10) * Math.PI) * 14), px = 8, ox = 12, oy = 18 - jy;
                 ctx.fillStyle = 'rgba(0,0,0,0.28)';
                 const sw = Math.max(24, 62 - jy * 2);
                 ctx.fillRect(Math.round(60 - sw / 2), 108, sw, 6);
-
-                for (let y = 0; y < 12; y++) {
-                    for (let x = 0; x < 12; x++) {
-                        let ch = fr[y][x];
-                        if (ch === '.') continue;
-                        if (blink && (ch === '5' || ch === '4')) ch = '1';
-                        ctx.fillStyle = sp.c[ch] || '#fff';
-                        ctx.fillRect(ox + x * px, oy + y * px, px, px);
-                    }
+                for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) {
+                    let ch = fr[y][x]; if (ch === '.') continue;
+                    if (blink && (ch === '5' || ch === '4')) ch = '1';
+                    ctx.fillStyle = sp.c[ch] || '#fff';
+                    ctx.fillRect(ox + x * px, oy + y * px, px, px);
                 }
-                if (p.h < 35 && Math.floor(t / 6) % 2 === 0) {
-                    ctx.fillStyle = '#38BDF8'; ctx.fillRect(ox + 9 * px, oy + 3 * px, 4, 8);
-                }
-                if (p.g === 'v') {
-                    ctx.fillStyle = '#0F172A'; ctx.fillRect(ox + 2 * px, oy + 4 * px, 8 * px, px + 2);
-                    ctx.fillStyle = '#38BDF8'; ctx.fillRect(ox + 3 * px, oy + 4 * px, px, 4); ctx.fillRect(ox + 7 * px, oy + 4 * px, px, 4);
-                } else if (p.g === 'c') {
-                    ctx.fillStyle = '#FACC15'; ctx.fillRect(ox + 3 * px, oy - px, 6 * px, px);
-                    ctx.fillRect(ox + 3 * px, oy - 2 * px, px, px); ctx.fillRect(ox + 5.5 * px, oy - 2 * px, px, px); ctx.fillRect(ox + 8 * px, oy - 2 * px, px, px);
-                    ctx.fillStyle = '#EF4444'; ctx.fillRect(ox + 5.5 * px, oy - px, px, 4);
-                } else if (p.g === 'cap') {
-                    ctx.fillStyle = '#EF4444'; ctx.fillRect(ox + 3 * px, oy - 4, 6 * px, px); ctx.fillRect(ox + 3 * px, oy + 2, 8 * px, 4);
-                } else if (p.g === 'h') {
-                    ctx.fillStyle = '#22D3EE'; ctx.fillRect(ox + 2 * px, oy - 4, 8 * px, 4);
-                    ctx.fillRect(ox + 2, oy + 3 * px, px, 3 * px); ctx.fillRect(ox + 11 * px - 2, oy + 3 * px, px, 3 * px);
-                } else if (p.g === 'bolt') {
-                    const ang = t * 0.22; ctx.fillStyle = '#FACC15';
-                    ctx.fillRect(Math.round(60 + Math.cos(ang) * 46), Math.round(56 + Math.sin(ang) * 38), 6, 6);
-                    ctx.fillRect(Math.round(60 + Math.cos(ang + 3.14) * 46), Math.round(56 + Math.sin(ang + 3.14) * 38), 6, 6);
-                }
+                if (p.h < 35 && Math.floor(t / 6) % 2 === 0) { ctx.fillStyle = '#38BDF8'; ctx.fillRect(ox + 9 * px, oy + 3 * px, 4, 8); }
+                if (p.g === 'v') { ctx.fillStyle = '#0F172A'; ctx.fillRect(ox + 2 * px, oy + 4 * px, 8 * px, px + 2); ctx.fillStyle = '#38BDF8'; ctx.fillRect(ox + 3 * px, oy + 4 * px, px, 4); ctx.fillRect(ox + 7 * px, oy + 4 * px, px, 4); }
+                else if (p.g === 'c') { ctx.fillStyle = '#FACC15'; ctx.fillRect(ox + 3 * px, oy - px, 6 * px, px); ctx.fillRect(ox + 3 * px, oy - 2 * px, px, px); ctx.fillRect(ox + 5.5 * px, oy - 2 * px, px, px); ctx.fillRect(ox + 8 * px, oy - 2 * px, px, px); ctx.fillStyle = '#EF4444'; ctx.fillRect(ox + 5.5 * px, oy - px, px, 4); }
+                else if (p.g === 'cap') { ctx.fillStyle = '#EF4444'; ctx.fillRect(ox + 3 * px, oy - 4, 6 * px, px); ctx.fillRect(ox + 3 * px, oy + 2, 8 * px, 4); }
+                else if (p.g === 'h') { ctx.fillStyle = '#22D3EE'; ctx.fillRect(ox + 2 * px, oy - 4, 8 * px, 4); ctx.fillRect(ox + 2, oy + 3 * px, px, 3 * px); ctx.fillRect(ox + 11 * px - 2, oy + 3 * px, px, 3 * px); }
+                else if (p.g === 'bolt') { const ang = t * 0.22; ctx.fillStyle = '#FACC15'; ctx.fillRect(Math.round(60 + Math.cos(ang) * 46), Math.round(56 + Math.sin(ang) * 38), 6, 6); ctx.fillRect(Math.round(60 + Math.cos(ang + 3.14) * 46), Math.round(56 + Math.sin(ang + 3.14) * 38), 6, 6); }
                 petHearts = petHearts.filter(h => h.a > 0);
                 petHearts.forEach(h => {
                     h.y -= 2.5; h.a -= 0.06;
                     ctx.fillStyle = `rgba(244,63,94,${Math.max(0, h.a)})`;
                     const hx = Math.round(h.x), hy = Math.round(h.y);
-                    ctx.fillRect(hx, hy, 4, 4); ctx.fillRect(hx + 6, hy, 4, 4);
-                    ctx.fillRect(hx, hy + 4, 10, 4); ctx.fillRect(hx + 3, hy + 8, 4, 4);
+                    ctx.fillRect(hx, hy, 4, 4); ctx.fillRect(hx + 6, hy, 4, 4); ctx.fillRect(hx, hy + 4, 10, 4); ctx.fillRect(hx + 3, hy + 8, 4, 4);
                 });
             };
-            draw();
-            petIv = setInterval(draw, 50);
+            draw(); petIv = setInterval(draw, 50);
         }
 
         let focIv = null, focLeft = 0, focTotal = 1500, focRun = false;
@@ -708,10 +700,7 @@
                 $('fgo').style.background = focRun ? 'var(--rd)' : '';
             };
             opSh(`<div class="bet" style="margin-bottom:10px"><b style="font-size:19px">Фокус-таймер ⏱</b><button class="cb sp-glass" id="fx">✕</button></div>
-                <div class="cd sp-hero1" style="text-align:center;padding:24px 14px">
-                    <div id="ftm" style="font-size:48px;font-weight:900;letter-spacing:1px">${fmtSec(focRun ? focLeft : focTotal)}</div>
-                    <div style="font-size:12px;color:var(--mu);margin-top:4px">Экран не гаснет • Награда: +15 🪙 и +25 XP</div>
-                </div>
+                <div class="cd sp-hero1" style="text-align:center;padding:24px 14px"><div id="ftm" style="font-size:48px;font-weight:900;letter-spacing:1px">${fmtSec(focRun ? focLeft : focTotal)}</div><div style="font-size:12px;color:var(--mu);margin-top:4px">Экран не гаснет • Награда: +15 🪙 и +25 XP</div></div>
                 <div class="g3" style="margin-bottom:12px"><button class="b2" data-fm="25">25 мин</button><button class="b2" data-fm="45">45 мин</button><button class="b2" data-fm="5">5 мин</button></div>
                 <button class="bt" id="fgo">${focRun ? 'Остановить' : 'Старт фокуса'}</button>`);
             $('fx').onclick = clSh;
@@ -731,22 +720,19 @@
                 drawF(); updLive(true);
             };
         }
-        $('bfoc').onclick = openFocus;
-        $('isl').onclick = openFocus;
+        $('bfoc').onclick = openFocus; $('isl').onclick = openFocus;
 
-        const lsOf = d => Object.values(window.__bosS.tt?.[String(d)] || {}).sort((a, b) => t2m(a.st) - t2m(b.st));
+        const lsOf = d => toArr(window.__bosS.tt?.[String(d)]).sort((a, b) => t2m(a.st) - t2m(b.st) || (a.num || 99) - (b.num || 99));
         const countLessons = () => [1, 2, 3, 4, 5, 6].reduce((a, d) => a + lsOf(d).length, 0);
 
         function applyShiftAll() {
             const bells = getBells(CFG);
             for (let d = 1; d <= 6; d++) {
                 const arr = lsOf(d); if (!arr.length) continue;
-                const nw = {};
-                arr.forEach((l, i) => {
+                window.__bosS.tt[d] = arr.map((l, i) => {
                     const st = l.man ? l.st : (bells[i] || addM(bells[0], i * (CFG.dur + 10)));
-                    nw[st] = { ...l, num: i + 1, st, en: addM(st, CFG.dur) };
+                    return { ...l, num: i + 1, st, en: addM(st, CFG.dur) };
                 });
-                window.__bosS.tt[d] = nw;
             }
             SS('bos_v21', window.__bosS);
         }
@@ -761,31 +747,30 @@
 
         const isBot = () => !isOffline() && (/cdn-cgi|challenge/.test(location.href.toLowerCase()) || /moment|checking|ddos|подожд|проверк/i.test(document.title || ''));
         const isAuth = () => !isOffline() && (location.href.includes('login') || location.href.includes('auth') || !!document.querySelector('input[type="password"]'));
-        const updFab = () => { $('fi').textContent = isBot() ? 'Проверка на бота (~5 сек)...' : isAuth() ? 'Войди в BilimClass' : `Оценок: ${Object.keys(window.__bosS.mk || {}).length} • Уроков: ${countLessons()}`; };
+        const daySummary = () => [1, 2, 3, 4, 5, 6].map(d => `${DAYS[d]}:${lsOf(d).length}`).join(' ');
+        const updFab = () => {
+            if (isBot()) $('fi').textContent = 'Проверка на бота (~5 сек)...';
+            else if (isAuth()) $('fi').textContent = 'Войди в BilimClass';
+            else if (sessionStorage.getItem('bos_web') === 'l') $('fi').textContent = daySummary();
+            else $('fi').textContent = `Оценок: ${Object.keys(window.__bosS.mk || {}).length} • Уроков: ${countLessons()}`;
+        };
         const showWeb = keep => { stopPetLoop(); app.classList.add('min'); fabBar.classList.add('on'); lock(false); updFab(); if (keep) sessionStorage.setItem('bos_web', keep); };
         const openApp = () => { hap('ok'); sessionStorage.removeItem('bos_web'); app.classList.remove('min'); fabBar.classList.remove('on'); lock(true); render(); };
 
         if (!isOffline() && (sessionStorage.getItem('bos_web') || isBot() || isAuth())) showWeb(sessionStorage.getItem('bos_web'));
         else lock(true);
-
-        // Background poller when user is on BilimClass website
         window.__bosIvs.push(setInterval(() => {
-            if (isBot() || isAuth()) {
-                if (!app.classList.contains('min')) showWeb(sessionStorage.getItem('bos_web') || '');
-                updFab();
-            } else if (app.classList.contains('min')) {
-                if (sessionStorage.getItem('bos_web') === 'l') window.__bosScrapeDom?.();
-                updFab();
-            }
-        }, 1200));
+            if (isBot() || isAuth()) { if (!app.classList.contains('min')) showWeb(sessionStorage.getItem('bos_web') || ''); updFab(); }
+            else if (app.classList.contains('min')) updFab();
+        }, 1000));
 
         $('fab-dom').onclick = async () => {
             hap('tap');
             await window.__bosReplayPerf?.();
             window.__bosScrapeDom?.();
             updFab();
-            if (countLessons() > 0) { openApp(); goTab('sched'); toast(`Загружено уроков: ${countLessons()}`); }
-            else toast('Открой страницу «Дневник» на сайте');
+            if (countLessons() > 0) { openApp(); goTab('sched'); toast(`Уроков: ${countLessons()}`); }
+            else toast('Открой «Дневник» на сайте');
         };
 
         function goTab(id) {
@@ -794,8 +779,7 @@
             $('ht').textContent = TT[id];
             root.querySelectorAll('#dk button').forEach(b => b.classList.toggle('on', b.dataset.p === id));
             root.querySelectorAll('.pg').forEach(p => p.classList.toggle('on', p.id === 'p-' + id));
-            $('mn').scrollTop = 0;
-            render();
+            $('mn').scrollTop = 0; render();
         }
         root.querySelectorAll('#dk button').forEach(b => b.onclick = () => goTab(b.dataset.p));
         root.querySelectorAll('#qb button').forEach(b => b.onclick = () => { sQ = b.dataset.q; hap('tick'); render(); });
@@ -825,12 +809,7 @@
         };
 
         const evalTotal = (fP, sP, cP) => {
-            if (cP != null) {
-                let w = .5, sum = cP * .5;
-                if (fP != null) { sum += fP * .25; w += .25; }
-                if (sP != null) { sum += sP * .25; w += .25; }
-                return sum / w;
-            }
+            if (cP != null) { let w = .5, sum = cP * .5; if (fP != null) { sum += fP * .25; w += .25; } if (sP != null) { sum += sP * .25; w += .25; } return sum / w; }
             return (fP != null && sP != null) ? (fP + sP) / 2 : (fP ?? sP ?? null);
         };
 
@@ -881,8 +860,7 @@
         const donutSvg = (c5, c4, c3, c2, avgTxt) => {
             const tot = c5 + c4 + c3 + c2, R = 25, C = 2 * Math.PI * R;
             if (!tot) return `<svg width="68" height="68" viewBox="0 0 68 68" style="flex-shrink:0"><circle cx="34" cy="34" r="${R}" fill="none" stroke="var(--s3)" stroke-width="7" stroke-dasharray="4 4"/><text x="34" y="38" text-anchor="middle" fill="var(--mu)" font-size="11" font-weight="800">—</text></svg>`;
-            const sl = [[c5, '#10B981'], [c4, '#38BDF8'], [c3, '#F59E0B'], [c2, '#EF4444']].filter(x => x[0] > 0);
-            const gap = sl.length > 1 ? 3 : 0;
+            const sl = [[c5, '#10B981'], [c4, '#38BDF8'], [c3, '#F59E0B'], [c2, '#EF4444']].filter(x => x[0] > 0), gap = sl.length > 1 ? 3 : 0;
             let off = 0;
             const arcs = sl.map(([cnt, col]) => {
                 const len = (cnt / tot) * C;
@@ -920,8 +898,7 @@
             if ($('it').textContent !== tx) $('it').textContent = tx;
             $('isl').firstElementChild.style.background = dt;
 
-            const hwOpen = LS('bos_hw9', []).filter(x => !x.d).length;
-            const bdg = $('hw-bdg');
+            const hwOpen = LS('bos_hw9', []).filter(x => !x.d).length, bdg = $('hw-bdg');
             if (bdg) { bdg.style.display = hwOpen ? 'block' : 'none'; bdg.textContent = hwOpen; }
 
             if (CFG.notif && (lv.m === 'now' || lv.m === 'wait')) {
@@ -946,8 +923,7 @@
             let fo = s.fo.map(x => ({ ...x })), sr = s.sG, sM = s.sM || 15, hS = s.sM > 0, sc = s.cG, cM = s.cM || (s.pt === 'halfyear' ? 0 : 25), hC = s.cM > 0;
             opSh(`<div class="bet" style="margin-bottom:10px"><b style="font-size:19px">${esc(s.name)}</b><button class="cb sp-glass" id="sx">✕</button></div>
                 <div class="cd sp-hero1"><div id="spct" style="font-size:32px;font-weight:900">0%</div><div id="sn5" style="font-size:12px;color:var(--gr);font-weight:700;margin-top:2px"></div></div>
-                <div class="cd sp-glass">
-                    <div id="sfo" style="margin-bottom:8px"></div>
+                <div class="cd sp-glass"><div id="sfo" style="margin-bottom:8px"></div>
                     <div class="g5" style="margin-bottom:12px">${[10, 9, 8, 7, 6].map(n => `<button class="b2" data-ad="${n}">+${n}</button>`).join('')}</div>
                     <div class="bet" style="font-size:12px"><span>БЖБ <button class="tg" id="tsr" style="border:0;cursor:pointer">${hS ? 'Вкл' : 'Выкл'}</button> <button class="tg" id="msr" style="border:0;cursor:pointer">макс: ${sM}</button></span><b id="ssv"></b></div>
                     <input type="range" id="rsr" min="0" max="${sM}" value="${hS ? sr : 0}" style="width:100%;margin-bottom:10px">
@@ -967,8 +943,7 @@
                 $('ssv').textContent = hS ? `${sr}/${sM}` : 'выкл'; $('tsr').textContent = hS ? 'Вкл' : 'Выкл'; $('msr').textContent = 'макс: ' + sM; $('rsr').max = sM;
                 if ($('scv')) { $('scv').textContent = hC ? `${sc}/${cM}` : 'выкл'; $('tsc').textContent = hC ? 'Вкл' : 'Выкл'; $('msc').textContent = 'макс: ' + cM; $('rsc').max = cM; }
             };
-            drawChips(); updSim();
-            $('sx').onclick = clSh;
+            drawChips(); updSim(); $('sx').onclick = clSh;
             $('sh').querySelectorAll('[data-ad]').forEach(b => b.onclick = () => { fo.push({ m: +b.dataset.ad, mx: 10 }); drawChips(); updSim(); });
             $('rsr').oninput = e => { hS = true; sr = +e.target.value; updSim(); };
             $('tsr').onclick = () => { hS = !hS; updSim(); };
@@ -980,7 +955,7 @@
             }
         }
 
-        function openLessonForm(list, ex) {
+        function openLessonForm(list, ex, idx) {
             const bells = getBells(CFG), dL = lsOf(sD), dSt = ex ? ex.st : (bells[dL.length] || bells[0]), dEn = ex ? ex.en : addM(dSt, CFG.dur || 45);
             opSh(`<div class="bet" style="margin-bottom:12px"><b style="font-size:18px">${ex ? 'Изменить урок' : 'Добавить урок'} (${DAYS[+sD]})</b><button class="cb sp-glass" id="ax">✕</button></div>
                 ${list.length ? `<select class="ip" id="asl" style="margin-bottom:8px"><option value="">— Выбрать предмет —</option>${list.map(x => `<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('')}</select>` : ''}
@@ -992,9 +967,10 @@
             $('aok').onclick = () => {
                 const nm = $('anm').value.trim(), st = parseHM($('ast').value) || dSt, en = parseHM($('aen').value) || addM(st, CFG.dur || 45), rm = $('arm').value.trim();
                 if (!nm) return;
-                window.__bosS.tt[sD] = window.__bosS.tt[sD] || {};
-                if (ex && ex.st !== st) delete window.__bosS.tt[sD][ex.st];
-                window.__bosS.tt[sD][st] = { st, en, num: ex?.num || (dL.length + 1), id: nm, nm, rm, man: true };
+                const arr = lsOf(sD);
+                const item = { st, en, num: ex?.num || (arr.length + 1), id: nm, nm, rm, man: true, uid: ex?.uid || ('m_' + Date.now()) };
+                if (idx >= 0) arr[idx] = item; else arr.push(item);
+                window.__bosS.tt[sD] = arr;
                 SS('bos_v21', window.__bosS); clSh(); render(); updLive(true);
             };
         }
@@ -1048,9 +1024,7 @@
             $('sx').onclick = clSh; $('sbel').onclick = openBellsEditor; $('sbkp').onclick = openBackup;
             $('swb').onclick = () => openWeb(isOffline() ? 'https://www.bilimclass.kz/2026/summary-estimates?type=current' : null, 'w');
             $('spin').onclick = () => { updLive(true); hasW ? toast('Виджет обновлён') : window.BilimNative?.addWidget?.(); };
-            $('sh').querySelectorAll('[data-bg]').forEach(e => e.onclick = () => {
-                CFG.bg = e.dataset.bg; CFG.ac = BGS[CFG.bg].defAc; bgData = ''; setBg(''); svCfg(); applyStyle(); updLive(true); openSet(); render();
-            });
+            $('sh').querySelectorAll('[data-bg]').forEach(e => e.onclick = () => { CFG.bg = e.dataset.bg; CFG.ac = BGS[CFG.bg].defAc; bgData = ''; setBg(''); svCfg(); applyStyle(); updLive(true); openSet(); render(); });
             $('sh').querySelectorAll('[data-ws]').forEach(e => e.onclick = () => { CFG.wStyle = e.dataset.ws; svCfg(); updLive(true); openSet(); toast('Стиль виджета обновлён'); });
             $('sh').querySelectorAll('[data-ac]').forEach(e => e.onclick = () => { CFG.ac = e.dataset.ac; svCfg(); applyStyle(); updLive(true); openSet(); render(); });
             $('d40').onclick = () => { CFG.dur = 40; svCfg(); applyShiftAll(); updLive(true); openSet(); };
@@ -1076,8 +1050,7 @@
         $('bc').onclick = openSet;
 
         function drawHw() {
-            const box = $('hwbox'), hw = LS('bos_hw9', []);
-            if (!box) return;
+            const box = $('hwbox'), hw = LS('bos_hw9', []); if (!box) return;
             box.innerHTML = hw.map((h, i) => `<div class="bet" style="padding:9px 0;border-bottom:1px solid var(--bd)"><div data-ht="${i}" style="flex:1;cursor:pointer;opacity:${h.d ? .45 : 1};font-size:13px;font-weight:600;text-decoration:${h.d ? 'line-through' : 'none'}">${h.d ? '✓ ' : ''}${h.due ? `<span class="tg" style="color:var(--ac)">${esc(h.due)}</span> ` : ''}${h.s ? `<span class="tg">${esc(h.s)}</span> ` : ''}${esc(h.t)}</div><button data-hd="${i}" style="background:0;border:0;color:var(--mu)">✕</button></div>`).join('') || '<div style="font-size:12px;color:var(--mu)">Заданий нет</div>';
             box.querySelectorAll('[data-ht]').forEach(e => e.onclick = () => { hw[+e.dataset.ht].d = !hw[+e.dataset.ht].d; SS('bos_hw9', hw); drawHw(); updLive(false); });
             box.querySelectorAll('[data-hd]').forEach(e => e.onclick = () => { hw.splice(+e.dataset.hd, 1); SS('bos_hw9', hw); drawHw(); updLive(false); });
@@ -1092,13 +1065,9 @@
             else if (gF === 'top') arr = arr.filter(s => s.mk === 5);
             arr.sort((a, b) => a.to5 - b.to5 || (b.pct ?? -1) - (a.pct ?? -1));
             box.innerHTML = arr.map(s => `<div class="cd sp-glass sp-tap" data-si="${s.id}" style="cursor:pointer">
-                <div class="bet">
-                    <div style="flex:1;min-width:0">
-                        <div style="font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.name)}</div>
-                        <div style="margin-top:3px"><span class="tg">${s.pct != null ? s.pct.toFixed(1) + '%' : 'Нет баллов'}</span><span class="tg">БЖБ ${s.sor.length} • ТЖБ ${s.soch.length}</span>${s.to5 <= 5 ? `<span class="tg" style="color:var(--gr)">-${s.to5}% до 5</span>` : ''}</div>
-                    </div>
-                    <div class="pill" style="background:${s.mk ? mkBg(s.mk) : 'var(--s2);color:var(--mu)'}">${s.mk || '—'}</div>
-                </div>
+                <div class="bet"><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.name)}</div>
+                <div style="margin-top:3px"><span class="tg">${s.pct != null ? s.pct.toFixed(1) + '%' : 'Нет баллов'}</span><span class="tg">БЖБ ${s.sor.length} • ТЖБ ${s.soch.length}</span>${s.to5 <= 5 ? `<span class="tg" style="color:var(--gr)">-${s.to5}% до 5</span>` : ''}</div></div>
+                <div class="pill" style="background:${s.mk ? mkBg(s.mk) : 'var(--s2);color:var(--mu)'}">${s.mk || '—'}</div></div>
                 ${s.pct != null ? `<div class="br"><i style="width:${Math.min(100, s.pct)}%;background:linear-gradient(90deg,${sCol(s.name)},var(--ac))"></i></div>` : ''}
             </div>`).join('') || '<div class="cd sp-glass" style="font-size:12.5px;color:var(--mu)">Ничего не найдено</div>';
             box.querySelectorAll('[data-si]').forEach(e => e.onclick = () => { const f = list.find(x => x.id === e.dataset.si); if (f) openSubj(f); });
@@ -1117,8 +1086,7 @@
             if (tab === 'home') {
                 const lv = getLive(), qM = sQ === 'all' ? all : all.filter(m => m.q === +sQ), noM = !Object.keys(window.__bosS.mk || {}).length;
                 const near5 = list.filter(s => s.to5 <= 5).sort((a, b) => a.to5 - b.to5).slice(0, 3);
-                const hwOpen = LS('bos_hw9', []).filter(x => !x.d).length;
-                const p = getPet();
+                const hwOpen = LS('bos_hw9', []).filter(x => !x.d).length, p = getPet();
                 const petIcon = p.h < 35 ? '😿' : p.lv >= 10 ? '🐉' : p.lv >= 6 ? '🐺' : p.lv >= 3 ? '🦊' : '🐣';
 
                 let tileMain = '';
@@ -1127,75 +1095,44 @@
                         ? `<div style="margin-top:6px;display:flex;flex-direction:column;gap:4px">${lv.nls.slice(0, 4).map((x, i) => `<div class="bet" style="font-size:12px"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${i + 1}.</b> ${esc(x.nm)}</span><span style="color:var(--mu);font-size:11px">${x.st}</span></div>`).join('')}${lv.nls.length > 4 ? `<div style="font-size:10.5px;color:var(--ac)">+ ещё ${lv.nls.length - 4} ур.</div>` : ''}</div>`
                         : `<div style="font-size:12.5px;color:var(--mu);margin-top:10px">На ${DAYS[lv.nd]} уроков нет</div>`;
                 } else if (lv.m === 'now') {
-                    tileMain = `<div style="margin-top:6px">
-                        <div style="font-size:11px;font-weight:800;color:var(--gr)">ИДЁТ • ОСТ. ${lv.lf} МИН</div>
-                        <div style="font-size:17px;font-weight:900;line-height:1.2;margin:3px 0">${esc(lv.l.nm)}</div>
-                        <div style="font-size:11px;color:var(--mu)">${lv.l.st}–${lv.l.en}${lv.l.rm ? ' • Каб. ' + esc(lv.l.rm) : ''}</div>
-                        <div class="br"><i style="width:${lv.pc}%;background:linear-gradient(90deg,var(--gr),var(--ac))"></i></div>
-                        ${lv.nxt ? `<div style="font-size:10.5px;color:var(--mu);margin-top:8px;border-top:1px solid var(--bd);padding-top:6px">Далее: <b style="color:var(--tx)">${esc(lv.nxt.nm)}</b> (${lv.nxt.st})</div>` : ''}
-                    </div>`;
+                    tileMain = `<div style="margin-top:6px"><div style="font-size:11px;font-weight:800;color:var(--gr)">ИДЁТ • ОСТ. ${lv.lf} МИН</div><div style="font-size:17px;font-weight:900;line-height:1.2;margin:3px 0">${esc(lv.l.nm)}</div><div style="font-size:11px;color:var(--mu)">${lv.l.st}–${lv.l.en}${lv.l.rm ? ' • Каб. ' + esc(lv.l.rm) : ''}</div><div class="br"><i style="width:${lv.pc}%;background:linear-gradient(90deg,var(--gr),var(--ac))"></i></div>${lv.nxt ? `<div style="font-size:10.5px;color:var(--mu);margin-top:8px;border-top:1px solid var(--bd);padding-top:6px">Далее: <b style="color:var(--tx)">${esc(lv.nxt.nm)}</b> (${lv.nxt.st})</div>` : ''}</div>`;
                 } else if (lv.m === 'wait') {
-                    tileMain = `<div style="margin-top:6px">
-                        <div style="font-size:11px;font-weight:800;color:var(--ac)">${lv.f ? 'ДО УРОКА' : 'ПЕРЕМЕНА'} • ${lv.lf} МИН</div>
-                        <div style="font-size:17px;font-weight:900;line-height:1.2;margin:3px 0">${esc(lv.l.nm)}</div>
-                        <div style="font-size:11px;color:var(--mu)">Начало в ${lv.l.st}${lv.l.rm ? ' • Каб. ' + esc(lv.l.rm) : ''}</div>
-                    </div>`;
+                    tileMain = `<div style="margin-top:6px"><div style="font-size:11px;font-weight:800;color:var(--ac)">${lv.f ? 'ДО УРОКА' : 'ПЕРЕМЕНА'} • ${lv.lf} МИН</div><div style="font-size:17px;font-weight:900;line-height:1.2;margin:3px 0">${esc(lv.l.nm)}</div><div style="font-size:11px;color:var(--mu)">Начало в ${lv.l.st}${lv.l.rm ? ' • Каб. ' + esc(lv.l.rm) : ''}</div></div>`;
                 } else {
                     tileMain = lv.tls.length
                         ? `<div style="margin-top:10px"><div style="font-size:14px;font-weight:900;color:var(--gr)">Уроки завершены 🎉</div><div style="font-size:11px;color:var(--mu);margin-top:3px">Нажми чтобы открыть расписание</div></div>`
                         : `<div style="margin-top:10px"><div style="font-size:13.5px;font-weight:800">Нет расписания</div><div style="font-size:11px;color:var(--ac);margin-top:3px">Нажми чтобы загрузить →</div></div>`;
                 }
 
-                $('p-home').innerHTML = `${isOffline() ? `<div class="cd sp-glass" style="border-color:var(--or);font-size:12px;font-weight:800;color:var(--or)">Оффлайн-режим • Показан локальный кэш</div>` : ''}
+                $('p-home').innerHTML = `${isOffline() ? `<div class="cd sp-glass" style="border-color:var(--or);font-size:12px;font-weight:800;color:var(--or)">Оффлайн-режим • Локальный кэш</div>` : ''}
                     ${noM && !isOffline() ? `<div class="cd sp-hero1"><div style="font-size:14px;font-weight:900;margin-bottom:8px">Загрузи оценки с BilimClass</div><button class="bt" id="hgm">Открыть оценки на сайте</button></div>` : ''}
                     <div class="bento-grid">
                         <div class="btile tall sp-hero1 sp-tap" id="hsc" style="cursor:pointer">
-                            <div>
-                                <div class="b-lbl"><span>РАСПИСАНИЕ</span><span style="color:var(--ac)">${hDay === 'today' ? DAYS[lv.dw] : DAYS[lv.nd]}</span></div>
-                                ${tileMain}
-                            </div>
+                            <div><div class="b-lbl"><span>РАСПИСАНИЕ</span><span style="color:var(--ac)">${hDay === 'today' ? DAYS[lv.dw] : DAYS[lv.nd]}</span></div>${tileMain}</div>
                             <div class="sg" id="h-sw" style="margin-top:10px"><button class="${hDay === 'today' ? 'on' : ''}" id="htod">Сегодня</button><button class="${hDay === 'tom' ? 'on' : ''}" id="htom">Далее</button></div>
                         </div>
                         <div class="btile sp-hero2 sp-tap" id="hb-gpa" style="cursor:pointer">
                             <div class="b-lbl"><span>GPA ${gpa}</span></div>
-                            <div class="bet" style="margin-top:4px">
-                                ${donutSvg(c5, c4, c3, c2, grd.length ? Math.round(avgNum) + '%' : '—')}
-                                <div style="font-size:11px;font-weight:700;line-height:1.45">
-                                    <div><i class="dot" style="background:#10B981"></i>5: <b>${c5}</b></div>
-                                    <div><i class="dot" style="background:#38BDF8"></i>4: <b>${c4}</b></div>
-                                    <div><i class="dot" style="background:#F59E0B"></i>3: <b>${c3}</b></div>
-                                </div>
+                            <div class="bet" style="margin-top:4px">${donutSvg(c5, c4, c3, c2, grd.length ? Math.round(avgNum) + '%' : '—')}
+                                <div style="font-size:11px;font-weight:700;line-height:1.45"><div><i class="dot" style="background:#10B981"></i>5: <b>${c5}</b></div><div><i class="dot" style="background:#38BDF8"></i>4: <b>${c4}</b></div><div><i class="dot" style="background:#F59E0B"></i>3: <b>${c3}</b></div></div>
                             </div>
                         </div>
                         <div class="btile sp-glass sp-tap" id="hb-foc" style="cursor:pointer">
                             <div class="b-lbl"><span>ФОКУС</span><span>⏱</span></div>
-                            <div style="margin-top:6px">
-                                <div style="font-size:18px;font-weight:900;color:${focRun ? 'var(--or)' : 'var(--tx)'}">${focRun ? fmtSec(focLeft) : '25:00'}</div>
-                                <div style="font-size:10.5px;color:var(--mu)">${focRun ? 'Идёт сессия...' : '+15 🪙 за сессию'}</div>
-                            </div>
+                            <div style="margin-top:6px"><div style="font-size:18px;font-weight:900;color:${focRun ? 'var(--or)' : 'var(--tx)'}">${focRun ? fmtSec(focLeft) : '25:00'}</div><div style="font-size:10.5px;color:var(--mu)">${focRun ? 'Идёт сессия...' : '+15 🪙 за сессию'}</div></div>
                         </div>
                     </div>
                     <div class="g2" style="margin-bottom:10px">
-                        <div class="btile sp-glass sp-tap" id="hb-hw" style="cursor:pointer">
-                            <div class="b-lbl"><span>ДОМАШКА</span><span>📝</span></div>
-                            <div style="font-size:15px;font-weight:900;margin-top:6px;color:${hwOpen ? 'var(--or)' : 'var(--gr)'}">${hwOpen ? hwOpen + ' активных' : 'Всё сделано ✓'}</div>
-                        </div>
-                        <div class="btile sp-glass sp-tap" id="hb-pet" style="cursor:pointer">
-                            <div class="b-lbl"><span>ПИТОМЕЦ</span><span style="color:var(--or)">🪙 ${p.c}</span></div>
-                            <div style="font-size:15px;font-weight:900;margin-top:6px">${petIcon} ${esc(p.n)} <small style="color:var(--mu);font-weight:700">Lv.${p.lv}</small></div>
-                        </div>
+                        <div class="btile sp-glass sp-tap" id="hb-hw" style="cursor:pointer"><div class="b-lbl"><span>ДОМАШКА</span><span>📝</span></div><div style="font-size:15px;font-weight:900;margin-top:6px;color:${hwOpen ? 'var(--or)' : 'var(--gr)'}">${hwOpen ? hwOpen + ' активных' : 'Всё сделано ✓'}</div></div>
+                        <div class="btile sp-glass sp-tap" id="hb-pet" style="cursor:pointer"><div class="b-lbl"><span>ПИТОМЕЦ</span><span style="color:var(--or)">🪙 ${p.c}</span></div><div style="font-size:15px;font-weight:900;margin-top:6px">${petIcon} ${esc(p.n)} <small style="color:var(--mu);font-weight:700">Lv.${p.lv}</small></div></div>
                     </div>
                     ${near5.length ? `<div class="sl"><span>Почти пятёрка (≤5%)</span></div>` + near5.map(s => `<div class="cd sp-glass sp-tap bet" data-n5="${s.id}" style="padding:11px 14px;border-left:4px solid var(--gr);cursor:pointer"><div><div style="font-size:13.5px;font-weight:800">${esc(s.name)}</div><div style="font-size:11px;color:var(--mu)">${s.pct.toFixed(1)}% • не хватает ${s.to5}%</div></div><span class="tg" style="color:var(--gr)">Симулятор →</span></div>`).join('') : ''}
                     <div class="sl"><span>Последние оценки</span></div>
                     ${qM.slice(0, 6).map(r => `<div class="cd sp-glass bet" style="padding:11px 14px"><div><div style="font-size:13.5px;font-weight:700">${esc(r.sn)}</div><div style="font-size:11px;color:var(--mu)">${r.t === 'fo' ? 'ФО' : r.t === 'sor' ? 'БЖБ' : 'ТЖБ'} • ${r.d}</div></div><b style="color:${gCol(r.m, r.mx)};font-size:13.5px">${r.m}/${r.mx}</b></div>`).join('') || '<div class="cd sp-glass" style="font-size:12.5px;color:var(--mu)">Оценок пока нет</div>'}`;
 
                 if ($('hgm')) $('hgm').onclick = () => openWeb(base() + '/summary-estimates?type=current', 'm');
-                $('hb-gpa').onclick = () => goTab('grades');
-                $('hb-foc').onclick = openFocus;
-                $('hb-hw').onclick = () => goTab('sched');
-                $('hb-pet').onclick = () => goTab('pet');
-                $('htod').onclick = e => { e.stopPropagation(); hDay = 'today'; render(); };
-                $('htom').onclick = e => { e.stopPropagation(); hDay = 'tom'; render(); };
+                $('hb-gpa').onclick = () => goTab('grades'); $('hb-foc').onclick = openFocus; $('hb-hw').onclick = () => goTab('sched'); $('hb-pet').onclick = () => goTab('pet');
+                $('htod').onclick = e => { e.stopPropagation(); hDay = 'today'; render(); }; $('htom').onclick = e => { e.stopPropagation(); hDay = 'tom'; render(); };
                 $('hsc').onclick = e => { if (e.target.closest('#h-sw')) return; if (!lv.tls.length && !lv.nls.length) openWeb(base() + '/diary', 'l'); else goTab('sched'); };
                 $('p-home').querySelectorAll('[data-n5]').forEach(e => e.onclick = () => { const f = list.find(x => x.id === e.dataset.n5); if (f) openSubj(f); });
             }
@@ -1216,33 +1153,32 @@
                     }).join('') || `<div class="cd sp-glass" style="text-align:center;padding:18px"><div style="font-size:13.5px;font-weight:800;margin-bottom:8px">На ${DAYS[+sD]} уроков нет</div><button class="bt" id="sca">Загрузить из дневника</button></div>`}
                     <div class="sl"><span>Домашка</span></div>
                     <div class="cd sp-glass">
-                        <div class="g2" style="margin-bottom:7px">
-                            ${list.length ? `<select class="ip" id="hws"><option value="">Без предмета</option>${list.map(x => `<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('')}</select>` : '<div></div>'}
-                            <select class="ip" id="hwd"><option value="Завтра">На завтра</option><option value="Сегодня">На сегодня</option><option value="Неделя">На неделю</option><option value="">Без срока</option></select>
-                        </div>
+                        <div class="g2" style="margin-bottom:7px">${list.length ? `<select class="ip" id="hws"><option value="">Без предмета</option>${list.map(x => `<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('')}</select>` : '<div></div>'}
+                            <select class="ip" id="hwd"><option value="Завтра">На завтра</option><option value="Сегодня">На сегодня</option><option value="Неделя">На неделю</option><option value="">Без срока</option></select></div>
                         <div class="row" style="gap:7px;margin-bottom:8px"><input class="ip" id="hwi" placeholder="Записать ДЗ..."><button class="bt" id="hwa" style="width:52px">+</button></div><div id="hwbox"></div>
                     </div>`;
                 drawHw();
                 $('ssh').onclick = () => { const ks = Object.keys(SHIFTS); CFG.shift = ks[(ks.indexOf(CFG.shift || 's2_1400') + 1) % ks.length]; svCfg(); applyShiftAll(); toast('Смена: ' + SHIFTS[CFG.shift].n); render(); updLive(true); };
-                $('sad').onclick = () => openLessonForm(list, null);
+                $('sad').onclick = () => openLessonForm(list, null, -1);
                 $('slog').onclick = () => {
                     const logs = window.__bosLog || [];
-                    opSh(`<div class="bet" style="margin-bottom:10px"><b style="font-size:18px">Лог парсера (${countLessons()} ур.)</b><button class="cb sp-glass" id="lx">✕</button></div>
-                        <div class="cd sp-glass" style="font-size:11.5px;max-height:45vh;overflow-y:auto">${logs.map(x => `<div style="padding:5px 0;border-bottom:1px solid var(--bd)"><b>[${x.t}]</b> ${esc(x.info)}<br><span style="color:var(--mu)">${esc(x.u)}</span></div>`).join('') || 'Пока пусто — нажми «Загрузить»'}</div>
-                        <div class="g2"><button class="b2" id="lclr" style="color:var(--rd)">Очистить уроки</button><button class="bt" id="lrep">Повторить запрос</button></div>`);
+                    opSh(`<div class="bet" style="margin-bottom:10px"><b style="font-size:18px">Лог (${countLessons()} ур.)</b><button class="cb sp-glass" id="lx">✕</button></div>
+                        <div class="cd sp-glass" style="font-size:11.5px;max-height:42vh;overflow-y:auto">${logs.map(x => `<div style="padding:5px 0;border-bottom:1px solid var(--bd)"><b>[${x.t}]</b> ${esc(x.info)}<br><span style="color:var(--mu)">${esc(x.u)}</span></div>`).join('') || 'Пока пусто — нажми «Загрузить»'}</div>
+                        <div class="g3"><button class="b2" id="lclr" style="color:var(--rd)">Очистить</button><button class="b2" id="lcp">Копировать</button><button class="bt" id="lrep">Повторить</button></div>`);
                     $('lx').onclick = clSh;
-                    $('lclr').onclick = () => { window.__bosS.tt = {}; SS('bos_v21', window.__bosS); clSh(); render(); updLive(true); toast('Очищено'); };
-                    $('lrep').onclick = async () => { const c = await window.__bosReplayPerf?.(); toast(`Повторено запросов: ${c}`); clSh(); render(); };
+                    $('lclr').onclick = () => { window.__bosS.tt = {}; window.__bosS.ttDate = {}; SS('bos_v21', window.__bosS); clSh(); render(); updLive(true); toast('Очищено'); };
+                    $('lcp').onclick = () => { const t = logs.map(x => `[${x.t}] ${x.info} | ${x.u}`).join('\n') || 'empty'; window.BilimNative?.copyText ? window.BilimNative.copyText(t) : navigator.clipboard?.writeText?.(t); toast('Лог скопирован ✓'); };
+                    $('lrep').onclick = async () => { const c = await window.__bosReplayPerf?.(); toast(`Запросов: ${c}`); clSh(); render(); };
                 };
                 $('sre').onclick = () => openWeb(base() + '/diary', 'l');
                 if ($('sca')) $('sca').onclick = () => openWeb(base() + '/diary', 'l');
                 $('p-sched').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { sD = b.dataset.d; render(); });
                 $('p-sched').querySelectorAll('[data-li]').forEach(e => e.onclick = () => {
-                    const l = dL[+e.dataset.li];
+                    const i = +e.dataset.li, l = dL[i];
                     opSh(`<div style="font-size:18px;font-weight:900;margin-bottom:4px">${esc(l.nm)}</div><div style="font-size:12px;color:var(--mu);margin-bottom:12px">${DAYS[+sD]} • ${l.st}–${l.en}</div>
                         <div class="g2"><button class="bt" id="led">Изменить</button><button class="b2" id="ldl" style="color:var(--rd)">Удалить</button></div>`);
-                    $('led').onclick = () => openLessonForm(list, l);
-                    $('ldl').onclick = () => { delete window.__bosS.tt[sD][l.st]; SS('bos_v21', window.__bosS); clSh(); render(); updLive(true); };
+                    $('led').onclick = () => openLessonForm(list, l, i);
+                    $('ldl').onclick = () => { const arr = lsOf(sD); arr.splice(i, 1); window.__bosS.tt[sD] = arr; SS('bos_v21', window.__bosS); clSh(); render(); updLive(true); };
                 });
                 const addHw = () => {
                     const inp = $('hwi'), v = inp.value.trim(); if (!v) return;
@@ -1274,7 +1210,7 @@
                     if (!p.tr[k]) { toast('Получай 10-ки и БЖБ для угощений!'); return; }
                     p.tr[k]--; p.h = Math.min(100, p.h + hA); p.xp += xA; p.lastT = Date.now(); petJump = 10;
                     for (let i = 0; i < 4; i++) petHearts.push({ x: 30 + Math.random() * 60, y: 45 + Math.random() * 20, a: 1 });
-                    while (p.xp >= p.lv * 100) { p.xp -= p.lv * 100; p.lv++; toast(`Эволюция / Уровень ${p.lv}! 🎉`); }
+                    while (p.xp >= p.lv * 100) { p.xp -= p.lv * 100; p.lv++; toast(`Уровень ${p.lv}! 🎉`); }
                     playSnd('coin'); hap('ok'); SS('bos_pet21', p); render();
                 };
                 const shop = [{ id: 'v', n: 'Очки', c: 30 }, { id: 'cap', n: 'Кепка', c: 35 }, { id: 'h', n: 'Уши', c: 45 }, { id: 'c', n: 'Корона', c: 60 }, { id: 'bolt', n: 'Искры', c: 80 }];
@@ -1286,7 +1222,7 @@
                         <div class="br"><i style="width:${p.h}%;background:linear-gradient(90deg,var(--gr),var(--ac))"></i></div>
                     </div>
                     <button class="bt" id="pdaily" style="margin-bottom:10px;${canDaily ? '' : 'opacity:.48'}">${canDaily ? 'Забрать бонус (+20 🪙 и Крекер)' : 'Бонус на сегодня взят ✓'}</button>
-                    <div class="sl"><span>Покормить (награды за 10 / БЖБ / ТЖБ)</span></div>
+                    <div class="sl"><span>Покормить (за 10 / БЖБ / ТЖБ)</span></div>
                     <div class="g3" style="margin-bottom:10px"><button class="b2" id="fk">Крекер ×${p.tr.k}</button><button class="b2" id="fb">Кость ×${p.tr.b}</button><button class="b2" id="fs">Стейк ×${p.tr.s}</button></div>
                     <div class="sl"><span>Пиксельный гардероб</span></div>
                     <div class="g3">${shop.map(it => {
@@ -1294,10 +1230,7 @@
                         return `<button class="b2" data-gr="${it.id}" data-cost="${it.c}" style="${eq ? 'border-color:var(--ac);color:var(--ac)' : ''}">${it.n}<br><small style="color:var(--mu)">${eq ? 'Надето' : own ? 'Надеть' : it.c + ' 🪙'}</small></button>`;
                     }).join('')}</div>`;
                 startPetCanvas(p);
-                $('pet-tap').onclick = () => {
-                    petJump = 10; hap('tick'); playSnd('click');
-                    for (let i = 0; i < 3; i++) petHearts.push({ x: 32 + Math.random() * 56, y: 40 + Math.random() * 25, a: 1 });
-                };
+                $('pet-tap').onclick = () => { petJump = 10; hap('tick'); playSnd('click'); for (let i = 0; i < 3; i++) petHearts.push({ x: 32 + Math.random() * 56, y: 40 + Math.random() * 25, a: 1 }); };
                 $('pnm').onclick = () => {
                     opSh(`<b style="font-size:18px">Имя питомца</b><input class="ip" id="pni" value="${esc(p.n)}" style="margin:10px 0"><button class="bt" id="pns">Сохранить</button>`);
                     $('pns').onclick = () => { const v = $('pni').value.trim(); if (v) { p.n = v; SS('bos_pet21', p); clSh(); render(); } };
