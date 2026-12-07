@@ -16,7 +16,7 @@ public class BilimWidgetProvider extends AppWidgetProvider {
 
     @Override public void onReceive(Context ctx, Intent intent) {
         super.onReceive(ctx, intent);
-        if (ACT_TICK.equals(intent.getAction())) updateAll(ctx);
+        if (intent != null && ACT_TICK.equals(intent.getAction())) updateAll(ctx);
     }
 
     @Override public void onUpdate(Context ctx, AppWidgetManager awm, int[] ids) { updateAll(ctx); }
@@ -32,7 +32,7 @@ public class BilimWidgetProvider extends AppWidgetProvider {
 
     private static PendingIntent tickPi(Context ctx) {
         Intent i = new Intent(ctx, BilimWidgetProvider.class).setAction(ACT_TICK);
-        int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+        int fl = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         return PendingIntent.getBroadcast(ctx, 404, i, fl);
     }
 
@@ -41,7 +41,7 @@ public class BilimWidgetProvider extends AppWidgetProvider {
             AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
             long trig = System.currentTimeMillis() + Math.max(60_000L, Math.min(delayMs, 30 * 60_000L));
-            am.set(AlarmManager.RTC, trig, tickPi(ctx));
+            am.setAndAllowWhileIdle(AlarmManager.RTC, trig, tickPi(ctx));
         } catch (Exception ignored) {}
     }
 
@@ -107,7 +107,6 @@ public class BilimWidgetProvider extends AppWidgetProvider {
             Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("GMT+05:00"));
             int dw = cal.get(Calendar.DAY_OF_WEEK) - 1;
             int nowM = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
-            int nextDw = (dw == 0 || dw == 6) ? 1 : dw + 1;
             long nextRefreshMs = 20 * 60_000L;
 
             String badge = "BILIMOS • " + qLabel;
@@ -163,17 +162,23 @@ public class BilimWidgetProvider extends AppWidgetProvider {
                     }
                 }
                 if (!found) {
-                    JSONArray tom = tt.optJSONArray(String.valueOf(nextDw));
-                    if (tom != null && tom.length() > 0) {
-                        JSONObject f = tom.getJSONObject(0);
-                        badge = "ЗАВТРА (" + DAYS[nextDw] + ") • " + tom.length() + " УР.";
-                        main = "1. " + f.optString("nm") + " (" + f.optString("st") + ")";
-                        StringBuilder sb = new StringBuilder();
-                        for (int j = 1; j < Math.min(tom.length(), 5); j++) {
-                            if (sb.length() > 0) sb.append(" • ");
-                            sb.append(j + 1).append(". ").append(tom.getJSONObject(j).optString("nm"));
+                    for (int step = 1; step <= 7; step++) {
+                        int cand = (dw + step) % 7;
+                        if (cand == 0) continue;
+                        JSONArray nxt = tt.optJSONArray(String.valueOf(cand));
+                        if (nxt != null && nxt.length() > 0) {
+                            JSONObject f = nxt.getJSONObject(0);
+                            String dayLbl = (step == 1) ? ("ЗАВТРА (" + DAYS[cand] + ")") : ("ДАЛЕЕ (" + DAYS[cand] + ")");
+                            badge = dayLbl + " • " + nxt.length() + " УР.";
+                            main = "1. " + f.optString("nm") + " (" + f.optString("st") + ")";
+                            StringBuilder sb = new StringBuilder();
+                            for (int j = 1; j < Math.min(nxt.length(), 5); j++) {
+                                if (sb.length() > 0) sb.append(" • ");
+                                sb.append(j + 1).append(". ").append(nxt.getJSONObject(j).optString("nm"));
+                            }
+                            sub = sb.length() > 0 ? sb.toString() : "Нажми чтобы открыть BilimOS";
+                            break;
                         }
-                        sub = sb.length() > 0 ? sb.toString() : "@amirchekih";
                     }
                 }
             } catch (Exception ignored) {}
@@ -188,8 +193,7 @@ public class BilimWidgetProvider extends AppWidgetProvider {
 
             Intent it = new Intent(ctx, MainActivity.class);
             it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
-            PendingIntent pi = PendingIntent.getActivity(ctx, 0, it, fl);
+            PendingIntent pi = PendingIntent.getActivity(ctx, 0, it, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
             for (int id : ids) {
                 Bundle opt = awm.getAppWidgetOptions(id);
