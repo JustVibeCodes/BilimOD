@@ -1,45 +1,17 @@
-package com.bilim.mod;
+BilimOS v9.1
 
-import android.app.PendingIntent;
-import android.appwidget.AppWidgetManager;
-import android.appwidget.AppWidgetProvider;
-import android.content.ComponentName;
-import android.content.Context;
-import android.content.Intent;
-import android.content.SharedPreferences;
-import android.os.Build;
-import android.widget.RemoteViews;
+(прикрепи сюда app-debug.apk)
 
-public class BilimWidgetProvider extends AppWidgetProvider {
-    @Override
-    public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-        updateAllWidgets(context);
-    }
+Небольшой фикс-апдейт по вашим репортам. Починил сдвиг расписания и вернул нормальную плавность интерфейса.
 
-    public static void updateAllWidgets(Context context) {
-        try {
-            AppWidgetManager awm = AppWidgetManager.getInstance(context);
-            int[] ids = awm.getAppWidgetIds(new ComponentName(context, BilimWidgetProvider.class));
-            if (ids == null || ids.length == 0) return;
+Улучшения:
 
-            SharedPreferences sp = context.getSharedPreferences("bos_widget", Context.MODE_PRIVATE);
-            String title = sp.getString("title", "BilimOS • Уроки");
-            String sub = sp.getString("sub", "Открой BilimOS для расписания");
-            String next = sp.getString("next", "made by @Amircheki");
-            String avg = sp.getString("avg", "—");
+Стабильные 120 FPS: убрал тяжелый блюр при прокрутке списков и оптимизировал отрисовку карточек, теперь приложение летает без фризов.
 
-            Intent intent = new Intent(context, MainActivity.class);
-            int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
-            PendingIntent pi = PendingIntent.getActivity(context, 0, intent, flags);
+Расширенный виджет: теперь показывает до 4 следующих уроков подряд вместо двух.
 
-            RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_bilimos);
-            rv.setTextViewText(R.id.w_title, title);
-            rv.setTextViewText(R.id.w_sub, sub);
-            rv.setTextViewText(R.id.w_next, next);
-            rv.setTextViewText(R.id.w_avg, avg);
-            rv.setOnClickPendingIntent(R.id.w_root, pi);
+Багфиксы:
 
-            awm.updateAppWidget(ids, rv);
-        } catch (Exception ignored) {}
-    }
-}
+Починил учет часового пояса при загрузке дневника — раньше уроки сдвигались на день вперед из-за UTC, поэтому приложение и виджет показывали расписание на завтра вместо сегодняшнего.
+
+Обнова ставится прямо поверх v9.0 без потери данных. После установки зайдите во вкладку «Уроки», нажмите «Сбросить сетку» и заново загрузите расписание с сайта, чтобы очистить старый кэш.
