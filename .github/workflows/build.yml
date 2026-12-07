@@ -1,4 +1,5 @@
 name: Build BilimOS APK
+
 on:
   push:
     branches: [ main, master ]
@@ -9,21 +10,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+
       - uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
-      - uses: android-actions/setup-android@v3
+
       - name: Fixed Debug Keystore
         run: |
           mkdir -p ~/.android
           rm -f ~/.android/debug.keystore
           keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -startdate "2025/01/01 00:00:00" -dname "CN=BilimOS,O=Amirchekih,C=KZ"
+
       - name: Build APK
         run: |
-          chmod +x gradlew || gradle wrapper
-          ./gradlew assembleDebug
+          if [ -f "./gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: BilimOS-v16
-          path: app/build/outputs/apk/debug/*.apk
+          path: "**/build/outputs/apk/debug/*.apk"
