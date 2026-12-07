@@ -1,35 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="108"
-                android:endY="108"
-                android:startX="0"
-                android:startY="0"
-                android:type="linear">
-                <item android:color="#0F172A" android:offset="0" />
-                <item android:color="#1E3A8A" android:offset="0.55" />
-                <item android:color="#2563EB" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <path
-        android:fillColor="#1A60A5FA"
-        android:pathData="M54,14A40,40 0 1,1 54,94A40,40 0 1,1 54,14Z" />
-
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,30h21c7.2,0 12,4.1 12,10.2c0,4.3 -2.4,7.5 -6.2,8.9c4.7,1.4 7.7,5.1 7.7,10.2C70.5,66.2 65.1,71 57.2,71H36V30zM55.4,46.6c3.4,0 5.5,-1.8 5.5,-4.7c0,-2.9 -2.1,-4.6 -5.5,-4.6H44.2v9.3H55.4zM56.4,63.7c3.8,0 6.1,-1.9 6.1,-5.1c0,-3.2 -2.3,-5.1 -6.1,-5.1H44.2v10.2H56.4z" />
-
-    <path
-        android:fillColor="#34D399"
-        android:pathData="M75,27l2.2,4.8l4.8,2.2l-4.8,2.2l-2.2,4.8l-2.2,-4.8l-4.8,-2.2l4.8,-2.2z" />
-</vector>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background>
+        <shape android:shape="rectangle">
+            <gradient android:angle="135" android:startColor="#0F172A" android:centerColor="#1D4ED8" android:endColor="#3B82F6"/>
+        </shape>
+    </background>
+    <foreground>
+        <vector android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#FFFFFF" android:pathData="M37,31h20c6.8,0 11.4,3.8 11.4,9.6c0,4 -2.2,7 -5.8,8.4c4.4,1.3 7.2,4.8 7.2,9.6c0,6.5 -5.1,11 -12.6,11H37V31zM55.4,46.6c3.2,0 5.2,-1.7 5.2,-4.4c0,-2.7 -2,-4.3 -5.2,-4.3H44.8v8.7H55.4zM56.3,62.7c3.6,0 5.8,-1.8 5.8,-4.8c0,-3 -2.2,-4.8 -5.8,-4.8H44.8v9.6H56.3z"/>
+            <path android:fillColor="#34D399" android:pathData="M74,28l2,4.4l4.4,2l-4.4,2l-2,4.4l-2,-4.4l-4.4,-2l4.4,-2z"/>
+        </vector>
+    </foreground>
+</adaptive-icon>
