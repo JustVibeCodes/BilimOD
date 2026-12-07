@@ -32,8 +32,7 @@ public class BilimWidgetProvider extends AppWidgetProvider {
 
     private static PendingIntent tickPi(Context ctx) {
         Intent i = new Intent(ctx, BilimWidgetProvider.class).setAction(ACT_TICK);
-        int fl = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
-        return PendingIntent.getBroadcast(ctx, 404, i, fl);
+        return PendingIntent.getBroadcast(ctx, 404, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private static void scheduleTick(Context ctx, long delayMs) {
@@ -53,13 +52,13 @@ public class BilimWidgetProvider extends AppWidgetProvider {
     }
 
     private static Bitmap drawBg(String style, int dpW, int dpH) {
-        int w = Math.max(240, Math.min(540, (int) (Math.max(180, dpW) * 1.8f)));
-        int h = Math.max(100, Math.min(340, (int) (Math.max(70, dpH) * 1.8f)));
+        int w = Math.max(200, Math.min(360, (int) (Math.max(180, dpW) * 1.25f)));
+        int h = Math.max(85, Math.min(180, (int) (Math.max(70, dpH) * 1.25f)));
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
-        float strokeW = "nothing".equals(style) ? 3.5f : 2.2f;
+        float strokeW = "nothing".equals(style) ? 3.0f : 1.8f;
         RectF r = new RectF(strokeW, strokeW, w - strokeW, h - strokeW);
-        float rad = Math.min(38f, h * 0.24f);
+        float rad = Math.min(32f, h * 0.24f);
 
         Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -192,7 +191,8 @@ public class BilimWidgetProvider extends AppWidgetProvider {
             int muCol = light ? Color.parseColor("#64748B") : Color.parseColor("#94A3B8");
 
             Intent it = new Intent(ctx, MainActivity.class);
-            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            it.setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent pi = PendingIntent.getActivity(ctx, 0, it, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
             for (int id : ids) {
