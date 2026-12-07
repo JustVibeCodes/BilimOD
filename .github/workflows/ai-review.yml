@@ -1,0 +1,39 @@
+name: Gemini Code Review
+
+on:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check diff with Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          export DIFF=$(git diff HEAD~1 HEAD -- src/ | head -c 25000)
+          if [ -z "$DIFF" ]; then
+            echo "Нет изменений в src/"
+            exit 0
+          fi
+
+          python3 - << 'EOF'
+          import os, json, urllib.request
+
+          prompt = "Найди критические баги, синтаксические ошибки и логические поломки в этом git diff (Android Java + JS). Ответь коротко списком на русском:\n\n" + os.environ["DIFF"]
+
+          req = urllib.request.Request(
+              "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + os.environ["GEMINI_API_KEY"],
+              data=json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode(),
+              headers={"Content-Type": "application/json"}
+          )
+          with urllib.request.urlopen(req) as resp:
+              data = json.loads(resp.read().decode())
+              print("\n=== ОТЧЁТ GEMINI ===\n")
+              print(data["candidates"][0]["content"]["parts"][0]["text"])
+          EOF
