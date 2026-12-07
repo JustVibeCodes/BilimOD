@@ -165,7 +165,6 @@ public class MainActivity extends Activity {
         js = readJs();
         wv = new WebView(this);
         wv.setBackgroundColor(Color.BLACK);
-        wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         wv.setFocusable(true);
         wv.setFocusableInTouchMode(true);
         wv.requestFocusFromTouch();
