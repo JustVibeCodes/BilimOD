@@ -31,11 +31,13 @@ public class MainActivity extends Activity {
                     .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build();
                 if (Build.VERSION.SDK_INT >= 26) {
                     VibrationEffect ef = "ok".equals(t)
-                        ? VibrationEffect.createWaveform(new long[]{0, 18, 45, 26}, new int[]{0, 170, 0, 255}, -1)
-                        : VibrationEffect.createOneShot("heavy".equals(t) ? 38 : ("tap".equals(t) ? 22 : 14), "heavy".equals(t) ? 255 : 190);
+                        ? VibrationEffect.createWaveform(new long[]{0, 16, 40, 24}, new int[]{0, 175, 0, 255}, -1)
+                        : VibrationEffect.createOneShot("heavy".equals(t) ? 36 : ("tap".equals(t) ? 20 : 12), "heavy".equals(t) ? 255 : 195);
                     v.vibrate(ef, aa);
                     return;
-                } else { v.vibrate("heavy".equals(t) ? 35 : 18); return; }
+                }
+                v.vibrate("heavy".equals(t) ? 34 : 16);
+                return;
             }
             if (wv != null) wv.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
         } catch (Exception ignored) {}
@@ -54,10 +56,8 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void openAppSettings() {
             runOnUiThread(() -> {
-                try {
-                    Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
-                    startActivity(i);
-                } catch (Exception ignored) {}
+                try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
+                catch (Exception ignored) {}
             });
         }
         @JavascriptInterface public void setKeepScreen(boolean on) {
@@ -76,12 +76,19 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) {}
             });
         }
+        @JavascriptInterface public boolean hasWidget() {
+            try {
+                int[] ids = AppWidgetManager.getInstance(MainActivity.this)
+                    .getAppWidgetIds(new ComponentName(MainActivity.this, BilimWidgetProvider.class));
+                return ids != null && ids.length > 0;
+            } catch (Exception e) { return false; }
+        }
         @JavascriptInterface public void updateWidget(String badge, String main, String sub, String time, String avg, String style, String accent) {
             getSharedPreferences("bos_widget", MODE_PRIVATE).edit()
                 .putString("badge", badge).putString("main", main).putString("sub", sub)
                 .putString("time", time).putString("avg", avg).putString("style", style).putString("accent", accent).commit();
             runOnUiThread(() -> {
-                BilimWidgetProvider.updateAllWidgets(MainActivity.this);
+                BilimWidgetProvider.updateAll(MainActivity.this);
                 try {
                     AppWidgetManager awm = AppWidgetManager.getInstance(MainActivity.this);
                     int[] ids = awm.getAppWidgetIds(new ComponentName(MainActivity.this, BilimWidgetProvider.class));
@@ -103,13 +110,13 @@ public class MainActivity extends Activity {
                         if (m != null && m.isRequestPinAppWidgetSupported()) {
                             Intent cb = new Intent(MainActivity.this, BilimWidgetProvider.class);
                             int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-                            PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, 10, cb, fl);
+                            PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, 11, cb, fl);
                             sent = m.requestPinAppWidget(new ComponentName(MainActivity.this, BilimWidgetProvider.class), null, pi);
                         }
                     }
                 } catch (Exception ignored) {}
                 Toast.makeText(MainActivity.this,
-                    sent ? "Если окно не появилось: зажми рабочий стол → Виджеты → BilimOS" : "Зажми рабочий стол → Виджеты → BilimOS",
+                    sent ? "Если окно не вылезло: зажми рабочий стол → Виджеты → BilimOS" : "Зажми рабочий стол → Виджеты → BilimOS",
                     Toast.LENGTH_LONG).show();
             });
         }
@@ -201,7 +208,7 @@ public class MainActivity extends Activity {
                 fCb = cb;
                 try {
                     Intent i = new Intent(Intent.ACTION_GET_CONTENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("image/*");
-                    startActivityForResult(Intent.createChooser(i, "Фон"), 202); return true;
+                    startActivityForResult(Intent.createChooser(i, "Выбери фон"), 202); return true;
                 } catch (Exception e) { fCb = null; return false; }
             }
         });
