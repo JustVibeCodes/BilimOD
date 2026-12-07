@@ -1,6 +1,6 @@
 (function () {
     'use strict';
-    const VER = '2.0.1 // Cullinan';
+    const VER = '2.0.2 // Cullinan';
     const LS = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
     const SS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -107,9 +107,9 @@
         return g;
     };
 
-    // --- NETWORK INTERCEPTOR (FIXED SCHEDULE PARSER) ---
-    if (!window.__bosH21) {
-        window.__bosH21 = true;
+    // --- NETWORK & DOM SCHEDULE INTERCEPTOR ---
+    if (!window.__bosH22) {
+        window.__bosH22 = true;
         window.__bosAuth = null;
         window.__bosS = Object.assign({ sub: {}, mk: {}, meta: {}, tt: {}, urls: [] }, LS('bos_v21', LS('bos_v20', LS('bos_v19', LS('bos_v18', LS('bos_v17', {}))))));
         ['sub', 'mk', 'meta', 'tt'].forEach(k => { if (!window.__bosS[k]) window.__bosS[k] = {}; });
@@ -123,11 +123,11 @@
                 const gm = gM, gl = gL, gc = gC; gM = false; gL = 0; gC = 0;
                 window.__bosData?.(gm, gl > 0, gc);
                 const wm = sessionStorage.getItem('bos_web');
-                if ((wm === 'm' && gm) || (wm === 'l' && gl >= 1)) {
+                if ((wm === 'm' && gm) || (wm === 'l' && gl >= 5)) {
                     clearTimeout(rtT);
-                    rtT = setTimeout(() => { sessionStorage.removeItem('bos_web'); window.__bosRet?.(wm); }, 950);
+                    rtT = setTimeout(() => { sessionStorage.removeItem('bos_web'); window.__bosRet?.(wm); }, 1800);
                 }
-            }, 140);
+            }, 180);
         };
 
         function ingest(u, res) {
@@ -175,7 +175,6 @@
                     S.mk[k] = r; ch = m = true;
                 });
             }
-            // Broad schedule capture (same as working v17.0, minus auth/news)
             if (!u.includes('/diary/quarter') && !u.includes('/subjects') && !u.includes('/summary') && !u.includes('cdn-cgi') && !u.includes('/auth') && !u.includes('/login') && !u.includes('/news')) {
                 const batch = {}, seq = {};
                 const walk = (n, pD, pW) => {
@@ -200,14 +199,55 @@
                 };
                 walk(data, '', -1);
                 Object.entries(batch).forEach(([dw, slots]) => {
-                    const pv = S.tt[dw] || {}, mg = {};
-                    Object.entries(pv).forEach(([k, v]) => { if (v?.man) mg[k] = v; });
-                    Object.entries(slots).forEach(([k, v]) => { if (!mg[k]) { mg[k] = v; lCnt++; } });
+                    const pv = S.tt[dw] || {}, mg = Object.assign({}, pv);
+                    Object.entries(slots).forEach(([k, v]) => {
+                        if (!mg[k]?.man) {
+                            if (!mg[k]) lCnt++;
+                            mg[k] = v;
+                        }
+                    });
                     S.tt[dw] = mg; ch = true;
                 });
             }
             if (ch) flush(m, lCnt, coins);
         }
+
+        // DOM fallback scraper for BilimClass /diary page
+        window.__bosScrapeDom = () => {
+            const S = window.__bosS, cfg = LS('bos_cfg21', LS('bos_cfg20', { shift: '', dur: 45 }));
+            const bells = getBells(cfg), dur = cfg.dur || 45;
+            const subNames = Object.values(S.sub || {}).map(x => x.name).filter(Boolean);
+            let added = 0;
+            // Find date headers or day columns on page
+            const text = document.body?.innerText || '';
+            const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+            let curDw = -1, seq = 0;
+            const dayMap = { 'понедельник': 1, 'дүйсенбі': 1, 'вторник': 2, 'сейсенбі': 2, 'среда': 3, 'сәрсенбі': 3, 'четверг': 4, 'бейсенбі': 4, 'пятница': 5, 'жұма': 5, 'суббота': 6, 'сенбі': 6 };
+            for (let i = 0; i < lines.length; i++) {
+                const low = lines[i].toLowerCase();
+                for (const [k, d] of Object.entries(dayMap)) {
+                    if (low.startsWith(k) || low.includes(', ' + k)) { curDw = d; seq = 0; break; }
+                }
+                const dm = lines[i].match(/^(\d{2}\.\d{2}\.\d{4})/);
+                if (dm) { const d = toDow(dm[1]); if (d >= 1 && d <= 6) { curDw = d; seq = 0; } }
+                if (curDw >= 1 && curDw <= 6) {
+                    const matchedSub = subNames.find(sn => sn.toLowerCase() === low || (sn.length > 4 && low.startsWith(sn.toLowerCase())));
+                    if (matchedSub) {
+                        seq++;
+                        const tmMatch = (lines[i - 1] || '').match(/(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/) || (lines[i + 1] || '').match(/(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/);
+                        const st = tmMatch ? parseHM(tmMatch[1]) : (bells[seq - 1] || addM(bells[0], (seq - 1) * (dur + 10)));
+                        const en = tmMatch ? parseHM(tmMatch[2]) : addM(st, dur);
+                        S.tt[curDw] = S.tt[curDw] || {};
+                        if (!S.tt[curDw][st]) {
+                            S.tt[curDw][st] = { st, en, num: seq, id: matchedSub, nm: matchedSub, rm: '', man: false };
+                            added++;
+                        }
+                    }
+                }
+            }
+            if (added > 0) { SS('bos_v21', S); window.__bosData?.(false, true, 0); }
+            return added;
+        };
 
         const isA = u => /\.(js|css|png|jpg|jpeg|svg|woff2?|ico|webp|mp4)(\?|$)/i.test(String(u || ''));
         const oO = XMLHttpRequest.prototype.open, oH = XMLHttpRequest.prototype.setRequestHeader, oS = XMLHttpRequest.prototype.send;
@@ -271,7 +311,6 @@
         const svCfg = () => SS('bos_cfg21', CFG);
         let bgData = '';
 
-        // 4 120FPS-OPTIMIZED GRADIENT THEMES (zero heavy backdrop-filter on scroll)
         const BGS = {
             glass: {
                 n: 'Liquid Glass', l: 0, st: '#040712',
@@ -345,14 +384,15 @@
             #app.img::before{content:'';position:absolute;inset:0;background:rgba(0,0,0,.62);pointer-events:none;z-index:0}
             #app.min{display:none}
             #app>*{position:relative;z-index:1}
-            /* FAST 120FPS SPATIAL GLASS (no backdrop-filter inside scroll) */
             .sp-glass{background:var(--s1);border:1px solid var(--bd);border-top-color:var(--sp);border-left-color:var(--sp);box-shadow:0 6px 18px rgba(0,0,0,.22);contain:layout style paint;transition:transform .12s ease-out}
             .sp-tap:active{transform:scale3d(.97,.97,1)}
             #isl{position:fixed;top:10px;left:50%;transform:translate3d(-50%,0,0);border-radius:99px;padding:6px 15px;font-size:11.5px;font-weight:800;display:flex;align-items:center;gap:8px;z-index:20;white-space:nowrap;pointer-events:auto;cursor:pointer}
             #isl:active{transform:translate3d(-50%,0,0) scale3d(.95,.95,1)}
             .id{width:7px;height:7px;border-radius:50%;background:var(--gr)}
-            #fab{position:fixed;bottom:16px;left:14px;right:14px;background:linear-gradient(135deg,var(--ac),#6366F1);color:#fff;border:1px solid rgba(255,255,255,.32);border-radius:var(--rad);padding:14px 16px;font:800 13px inherit;display:none;align-items:center;justify-content:space-between;z-index:15;pointer-events:auto;box-shadow:0 8px 20px var(--ag)}
-            #fab.on{display:flex}
+            #fab-bar{position:fixed;bottom:14px;left:14px;right:14px;display:none;gap:8px;z-index:15;pointer-events:auto}
+            #fab-bar.on{display:flex}
+            #fab{flex:1;background:linear-gradient(135deg,var(--ac),#6366F1);color:#fff;border:1px solid rgba(255,255,255,.32);border-radius:var(--rad);padding:13px 15px;font:800 13px inherit;display:flex;align-items:center;justify-content:space-between;box-shadow:0 8px 20px var(--ag)}
+            #fab-dom{background:var(--s1);color:var(--tx);border:1px solid var(--sp);border-radius:var(--rad);padding:0 14px;font:800 12px inherit;box-shadow:0 8px 20px rgba(0,0,0,.35)}
             .hd{padding:44px 16px 8px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
             .ht{font-size:25px;font-weight:900;letter-spacing:-.5px;color:var(--tx)}
             .cb{height:36px;padding:0 11px;border-radius:calc(var(--rad) * .6);color:var(--tx);display:inline-flex;align-items:center;justify-content:center;gap:5px;font:700 13px inherit}
@@ -405,7 +445,7 @@
             #t-arr{position:absolute;font-size:18px;color:var(--ac);line-height:1;animation:bob 1.1s ease-in-out infinite}
         </style>
         <div id="isl" class="sp-glass"><span class="id"></span><span id="it">${VER}</span></div>
-        <button id="fab"><span id="fi">Ждём данные...</span><span>← В BilimOS</span></button>
+        <div id="fab-bar"><button id="fab"><span id="fi">Ждём данные...</span><span>← В BilimOS</span></button><button id="fab-dom">Считать</button></div>
         <div id="app">
             <div class="hd"><div class="ht" id="ht">Cullinan Hub</div>
             <div class="row" style="gap:6px"><button class="cb sp-glass" id="bfoc">⏱</button><button class="cb sp-glass" id="bs">↻</button><button class="cb sp-glass" id="bc">⚙</button></div></div>
@@ -421,7 +461,7 @@
         <div id="shbg"><div class="sh" id="sh"></div></div>
         <div id="tour"><div id="t-spot"></div><div id="t-card"></div></div>`;
 
-        const app = $('app'), fab = $('fab'), shBg = $('shbg'), tourEl = $('tour');
+        const app = $('app'), fabBar = $('fab-bar'), fab = $('fab'), shBg = $('shbg'), tourEl = $('tour');
         shBg.onclick = e => { if (e.target === shBg) clSh(); };
 
         let iTm = null, iMsg = '';
@@ -432,7 +472,7 @@
 
         function applyStyle() {
             const b = BGS[CFG.bg] || BGS.glass, a = CFG.ac || '#3B82F6';
-            $('bos-vars').textContent = `:host,#app,#isl,#fab,#shbg,#tour{--bg:${bgData ? `url(${bgData})` : b.bgGrad};--s1:${b.s1};--s2:${b.s2};--s3:${b.s3};--bd:${b.bd};--sp:${b.sp};--tx:${b.tx};--mu:${b.mu};--rad:${b.rad};--ac:${a};--as:${rgba(a, .18)};--ag:${rgba(a, .38)};--gr:#10B981;--or:#F59E0B;--rd:#EF4444}`;
+            $('bos-vars').textContent = `:host,#app,#isl,#fab-bar,#shbg,#tour{--bg:${bgData ? `url(${bgData})` : b.bgGrad};--s1:${b.s1};--s2:${b.s2};--s3:${b.s3};--bd:${b.bd};--sp:${b.sp};--tx:${b.tx};--mu:${b.mu};--rad:${b.rad};--ac:${a};--as:${rgba(a, .18)};--ag:${rgba(a, .38)};--gr:#10B981;--or:#F59E0B;--rd:#EF4444}`;
             app.classList.toggle('img', !!bgData);
             window.BilimNative?.setStatusBar?.(bgData ? '#000000' : b.st, !bgData && !!b.l);
             window.BilimNative?.setHaptics?.(!!CFG.hap);
@@ -450,7 +490,6 @@
 
         let tab = 'home', sQ = String(curQNow()), sD = String(todayDow()), hDay = 'today', gQ = '', gF = 'all', lastSt = { avg: '—', c5: 0, c4: 0, gpa: '—' };
 
-        // --- THROTTLED PIXEL PET CANVAS (20 FPS, ZERO CPU DRAIN) ---
         let petIv = null, petJump = 0, petHearts = [];
         const stopPetLoop = () => { if (petIv) { clearInterval(petIv); petIv = null; } };
         function startPetCanvas(p) {
@@ -514,7 +553,6 @@
             petIv = setInterval(draw, 50);
         }
 
-        // --- FOCUS TIMER ---
         let focIv = null, focLeft = 0, focTotal = 1500, focRun = false;
         const fmtSec = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
         const stopFocus = () => { clearInterval(focIv); focIv = null; focRun = false; window.BilimNative?.setKeepScreen?.(false); };
@@ -577,7 +615,6 @@
             $('sh').querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { CFG.shift = b.dataset.pick; svCfg(); applyShiftAll(); clSh(); render(); updLive(true); });
         }
 
-        // --- UPDATE LOG + INTERACTIVE TOUR ---
         const TOUR = [
             { q: '#isl', t: 'Живой островок ✨', d: 'Показывает сколько минут осталось до звонка. Нажми прямо на него, чтобы запустить Фокус-таймер.', pos: 'bot' },
             { q: '#qb', t: 'Четверти и Год', d: 'Переключай четверти в один тап. Годовой балл считается честно по правилам РК.', pos: 'bot' },
@@ -607,12 +644,11 @@
         }
         function startTour() { clSh(); if (tab !== 'home') goTab('home'); tourIdx = 0; tourEl.classList.add('on'); setTimeout(renderTourStep, 60); }
         function showChangelog(manual) {
-            opSh(`<div class="bet" style="margin-bottom:8px"><b style="font-size:21px">BilimOS ${VER} 💎</b><span class="tg" style="color:var(--gr)">120 FPS Fix</span></div>
+            opSh(`<div class="bet" style="margin-bottom:8px"><b style="font-size:21px">BilimOS ${VER} 💎</b><span class="tg" style="color:var(--gr)">Fix</span></div>
                 <div class="cd sp-glass" style="font-size:13px;line-height:1.55">
-                    <div>⚡ <b>Стабильные 120 FPS:</b> убраны тяжелые блюры в скролле и дергания интерфейса</div>
-                    <div style="margin-top:6px">📅 <b>Расписание починено:</b> снова ловит уроки с любых страниц дневника</div>
+                    <div>📅 <b>Исправлена подгрузка расписания:</b> дни недели больше не затирают друг друга, плюс добавлена кнопка «Считать» прямо со страницы дневника</div>
+                    <div style="margin-top:6px">⚡ <b>120 FPS:</b> быстрый рендер без лагов скролла</div>
                     <div style="margin-top:6px">🎨 <b>4 темы + Spatial Bento:</b> Liquid Glass, Cyber Minimal, Aurora, visionOS</div>
-                    <div style="margin-top:6px">👾 <b>Пиксельный питомец</b>, GPA-чарт, Фокус-таймер и бэкап</div>
                 </div>
                 <button class="bt" id="up-gd" style="margin-bottom:8px">Пройти мини-гид (20 сек) →</button>
                 <button class="b2" id="up-sk" style="width:100%">${manual ? 'Закрыть' : 'Пропустить'}</button>`);
@@ -623,12 +659,20 @@
         const isBot = () => !isOffline() && (/cdn-cgi|challenge/.test(location.href.toLowerCase()) || /moment|checking|ddos|подожд|проверк/i.test(document.title || ''));
         const isAuth = () => !isOffline() && (location.href.includes('login') || location.href.includes('auth') || !!document.querySelector('input[type="password"]'));
         const updFab = () => { $('fi').textContent = isBot() ? 'Проверка на бота (~5 сек)...' : isAuth() ? 'Войди в BilimClass' : `Оценок: ${Object.keys(window.__bosS.mk || {}).length} • Уроков: ${countLessons()}`; };
-        const showWeb = keep => { app.classList.add('min'); fab.classList.add('on'); lock(false); updFab(); if (keep) sessionStorage.setItem('bos_web', keep); };
-        const openApp = () => { hap('ok'); sessionStorage.removeItem('bos_web'); app.classList.remove('min'); fab.classList.remove('on'); lock(true); render(); };
+        const showWeb = keep => { app.classList.add('min'); fabBar.classList.add('on'); lock(false); updFab(); if (keep) sessionStorage.setItem('bos_web', keep); };
+        const openApp = () => { hap('ok'); sessionStorage.removeItem('bos_web'); app.classList.remove('min'); fabBar.classList.remove('on'); lock(true); render(); };
 
         if (!isOffline() && (sessionStorage.getItem('bos_web') || isBot() || isAuth())) showWeb(sessionStorage.getItem('bos_web'));
         else lock(true);
         window.__bosIvs.push(setInterval(() => { if (isBot() || isAuth()) { if (!app.classList.contains('min')) showWeb(sessionStorage.getItem('bos_web') || ''); updFab(); } else if (app.classList.contains('min')) updFab(); }, 1000));
+
+        $('fab-dom').onclick = () => {
+            hap('tap');
+            const n = window.__bosScrapeDom?.() || 0;
+            updFab();
+            if (n > 0) { openApp(); goTab('sched'); toast(`Считано уроков: ${n}`); }
+            else toast('Открой страницу «Дневник» на сайте');
+        };
 
         function goTab(id) {
             if (tab === 'pet' && id !== 'pet') stopPetLoop();
@@ -1044,7 +1088,7 @@
 
             if (tab === 'sched') {
                 const dL = lsOf(sD), lv = getLive(), curSh = SHIFTS[CFG.shift] || SHIFTS.s2_1400;
-                $('p-sched').innerHTML = `<div class="cd sp-glass bet" style="padding:11px 14px"><b id="ssh" style="font-size:13.5px;color:var(--ac);cursor:pointer">${curSh.n} ▾</b><div class="row" style="gap:6px"><button class="b2" id="sad">+ Урок</button><button class="b2" id="sre" style="color:var(--ac)">Загрузить</button></div></div>
+                $('p-sched').innerHTML = `<div class="cd sp-glass bet" style="padding:11px 14px"><b id="ssh" style="font-size:13.5px;color:var(--ac);cursor:pointer">${curSh.n} ▾</b><div class="row" style="gap:6px"><button class="b2" id="sad">+ Урок</button><button class="b2" id="sclr" style="color:var(--mu)">Очистить</button><button class="b2" id="sre" style="color:var(--ac)">Загрузить</button></div></div>
                     <div class="sg" style="margin-bottom:10px">${[1, 2, 3, 4, 5, 6].map(d => `<button class="${sD == d ? 'on' : ''}" data-d="${d}">${DAYS[d]}</button>`).join('')}</div>
                     ${dL.map((l, i) => {
                         const isNow = (lv.m === 'now' && String(lv.dw) === sD && lv.l.st === l.st);
@@ -1064,6 +1108,7 @@
                 drawHw();
                 $('ssh').onclick = () => { const ks = Object.keys(SHIFTS); CFG.shift = ks[(ks.indexOf(CFG.shift || 's2_1400') + 1) % ks.length]; svCfg(); applyShiftAll(); toast('Смена: ' + SHIFTS[CFG.shift].n); render(); updLive(true); };
                 $('sad').onclick = () => openLessonForm(list, null);
+                $('sclr').onclick = () => { window.__bosS.tt = {}; SS('bos_v21', window.__bosS); toast('Расписание очищено'); render(); updLive(true); };
                 $('sre').onclick = () => openWeb(base() + '/diary', 'l');
                 if ($('sca')) $('sca').onclick = () => openWeb(base() + '/diary', 'l');
                 $('p-sched').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { sD = b.dataset.d; render(); });
