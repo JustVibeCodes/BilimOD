@@ -1,7 +1,8 @@
 package com.bilim.mod;
 
 import android.app.*;
-import android.content.Context;
+import android.appwidget.AppWidgetManager;
+import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.*;
 import android.net.Uri;
@@ -16,7 +17,6 @@ public class MainActivity extends Activity {
     private WebView webView;
     private boolean haptics = true;
     private String script = "";
-    private static final String CH_ID = "bos_live";
 
     public class Bridge {
         @JavascriptInterface public void haptic(String t) {
@@ -28,6 +28,7 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void setHaptics(boolean on) { haptics = on; }
         @JavascriptInterface public void reload() { runOnUiThread(() -> { if (webView != null) webView.reload(); }); }
+        @JavascriptInterface public void loadUrl(String u) { runOnUiThread(() -> { if (webView != null) webView.loadUrl(u); }); }
         @JavascriptInterface public void setKeepScreen(boolean on) {
             runOnUiThread(() -> {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -44,17 +45,36 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) {}
             });
         }
+        @JavascriptInterface public void updateWidget(String title, String sub, String next, String avg) {
+            getSharedPreferences("bos_widget", MODE_PRIVATE).edit()
+                .putString("title", title).putString("sub", sub).putString("next", next).putString("avg", avg).apply();
+            BilimWidgetProvider.updateAllWidgets(MainActivity.this);
+        }
+        @JavascriptInterface public void pinWidget() {
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        AppWidgetManager awm = AppWidgetManager.getInstance(MainActivity.this);
+                        if (awm != null && awm.isRequestPinAppWidgetSupported()) {
+                            awm.requestPinAppWidget(new ComponentName(MainActivity.this, BilimWidgetProvider.class), null, null);
+                            return;
+                        }
+                    }
+                } catch (Exception ignored) {}
+                Toast.makeText(MainActivity.this, "Зажми рабочий стол → Виджеты → BilimOS", Toast.LENGTH_LONG).show();
+            });
+        }
         @JavascriptInterface public void setLiveNotif(String title, String text) {
             runOnUiThread(() -> {
                 try {
                     NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
                     if (nm == null) return;
                     if (Build.VERSION.SDK_INT >= 26) {
-                        NotificationChannel ch = new NotificationChannel(CH_ID, "Живой таймер уроков", NotificationManager.IMPORTANCE_LOW);
+                        NotificationChannel ch = new NotificationChannel("bos_live", "Таймер уроков", NotificationManager.IMPORTANCE_LOW);
                         ch.setSound(null, null);
                         nm.createNotificationChannel(ch);
                     }
-                    Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(MainActivity.this, CH_ID) : new Notification.Builder(MainActivity.this);
+                    Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(MainActivity.this, "bos_live") : new Notification.Builder(MainActivity.this);
                     b.setSmallIcon(getApplicationInfo().icon).setContentTitle(title).setContentText(text).setOngoing(true).setOnlyAlertOnce(true);
                     nm.notify(777, b.build());
                 } catch (Exception ignored) {}
@@ -103,7 +123,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         setMaxHz();
-        getWindow().setStatusBarColor(Color.BLACK);
+        getWindow().setStatusBarColor(Color.parseColor("#07080C"));
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 101); } catch (Exception ignored) {}
@@ -111,7 +131,7 @@ public class MainActivity extends Activity {
 
         script = readAsset("bilimos.js");
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.BLACK);
+        webView.setBackgroundColor(Color.parseColor("#07080C"));
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         setContentView(webView);
 
