@@ -8,7 +8,6 @@ import android.graphics.*;
 import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.*;
-import android.provider.Settings;
 import android.view.*;
 import android.webkit.*;
 import android.widget.Toast;
@@ -62,12 +61,6 @@ public class MainActivity extends Activity {
                 catch (Exception e) { Toast.makeText(MainActivity.this, "@amirchekih", Toast.LENGTH_SHORT).show(); }
             });
         }
-        @JavascriptInterface public void openAppSettings() {
-            runOnUiThread(() -> {
-                try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
-                catch (Exception ignored) {}
-            });
-        }
         @JavascriptInterface public void setKeepScreen(boolean on) {
             runOnUiThread(() -> {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -110,7 +103,7 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) {}
             });
         }
-        @JavascriptInterface public void pinWidget() {
+        @JavascriptInterface public void addWidget() {
             runOnUiThread(() -> {
                 boolean sent = false;
                 try {
@@ -119,13 +112,14 @@ public class MainActivity extends Activity {
                         if (m != null && m.isRequestPinAppWidgetSupported()) {
                             Intent cb = new Intent(MainActivity.this, BilimWidgetProvider.class);
                             int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-                            PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, 14, cb, fl);
+                            PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, 15, cb, fl);
                             sent = m.requestPinAppWidget(new ComponentName(MainActivity.this, BilimWidgetProvider.class), null, pi);
                         }
                     }
                 } catch (Exception ignored) {}
                 Toast.makeText(MainActivity.this,
-                    sent ? "Если окно не вылезло: зажми рабочий стол → Виджеты → BilimOS" : "Зажми рабочий стол → Виджеты → BilimOS",
+                    sent ? "Подтверди добавление или зажми рабочий стол → Виджеты → BilimOS"
+                         : "Зажми рабочий стол → Виджеты → BilimOS (4x2)",
                     Toast.LENGTH_LONG).show();
             });
         }
