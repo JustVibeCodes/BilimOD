@@ -1,0 +1,48 @@
+name: Build BilimOS APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Fixed Debug Keystore
+        run: |
+          mkdir -p ~/.android
+          rm -f ~/.android/debug.keystore
+          keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -startdate "2025/01/01 00:00:00" -dname "CN=BilimOS,O=Amirchekih,C=KZ"
+
+      - name: Build Debug APK
+        run: |
+          if [ -f "./gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
+          find . -path "*/outputs/apk/debug/*.apk" -exec cp {} BilimOS-v20.apk \;
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BilimOS-APK
+          path: BilimOS-v20.apk
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v20.0
+          name: BilimOS v20.0 — Prism Bento Glass
+          files: BilimOS-v20.apk

@@ -10,8 +10,8 @@ android {
         applicationId "com.bilim.mod"
         minSdk 26
         targetSdk 34
-        versionCode 18
-        versionName "18.0"
+        versionCode 20
+        versionName "20.0"
     }
 
     buildTypes {
