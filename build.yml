@@ -19,11 +19,58 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Fixed Debug Keystore
+      - name: Restore Permanent Debug Keystore
         run: |
           mkdir -p ~/.android
-          rm -f ~/.android/debug.keystore
-          keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -startdate "2025/01/01 00:00:00" -dname "CN=BilimOS,O=Amirchekih,C=KZ"
+          base64 -d <<'EOF' > ~/.android/debug.keystore
+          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
+          EOF
 
       - name: Build Debug APK
         run: |
@@ -33,16 +80,16 @@ jobs:
           else
             gradle assembleDebug
           fi
-          find . -path "*/outputs/apk/debug/*.apk" -exec cp {} BilimOS-v20.apk \;
+          find . -path "*/outputs/apk/debug/*.apk" -exec cp {} BilimOS-5.0-Rebirth.apk \;
 
       - uses: actions/upload-artifact@v4
         with:
-          name: BilimOS-APK
-          path: BilimOS-v20.apk
+          name: BilimOS-5.0-Rebirth
+          path: BilimOS-5.0-Rebirth.apk
 
       - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v20.0
-          name: BilimOS v20.0 — Prism Bento Glass
-          files: BilimOS-v20.apk
+          tag_name: v5.0-rebirth
+          name: BilimOS 5.0 // Rebirth
+          files: BilimOS-5.0-Rebirth.apk

@@ -26,6 +26,26 @@ public class MainActivity extends Activity {
     private String js = "";
     private ValueCallback<Uri[]> fCb;
 
+    private void enableHighRefreshRate() {
+        try {
+            Display d = (Build.VERSION.SDK_INT >= 30) ? getDisplay() : getWindowManager().getDefaultDisplay();
+            if (d == null) return;
+            Display.Mode cur = d.getMode();
+            Display.Mode best = cur;
+            for (Display.Mode m : d.getSupportedModes()) {
+                if (m.getPhysicalWidth() == cur.getPhysicalWidth()
+                    && m.getPhysicalHeight() == cur.getPhysicalHeight()
+                    && m.getRefreshRate() > best.getRefreshRate()) {
+                    best = m;
+                }
+            }
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.preferredDisplayModeId = best.getModeId();
+            lp.preferredRefreshRate = best.getRefreshRate();
+            getWindow().setAttributes(lp);
+        } catch (Exception ignored) {}
+    }
+
     private void vib(String t) {
         if (!hap) return;
         try {
@@ -35,8 +55,8 @@ public class MainActivity extends Activity {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build();
                 VibrationEffect ef = "ok".equals(t)
-                    ? VibrationEffect.createWaveform(new long[]{0, 14, 36, 22}, new int[]{0, 170, 0, 240}, -1)
-                    : VibrationEffect.createOneShot("heavy".equals(t) ? 34 : 15, "heavy".equals(t) ? 245 : 175);
+                    ? VibrationEffect.createWaveform(new long[]{0, 12, 32, 18}, new int[]{0, 165, 0, 235}, -1)
+                    : VibrationEffect.createOneShot("heavy".equals(t) ? 30 : 12, "heavy".equals(t) ? 240 : 165);
                 v.vibrate(ef, aa);
             }
         } catch (Exception ignored) {}
@@ -94,7 +114,7 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void setStatusBar(String hex, boolean light) {
-            runOnUiThread(() -> applySystemBars(hex != null ? hex : "#05070C", light));
+            runOnUiThread(() -> applySystemBars(hex != null ? hex : "#05070B", light));
         }
         @JavascriptInterface public boolean hasWidget() {
             try {
@@ -202,7 +222,8 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
-        applySystemBars("#05070C", false);
+        enableHighRefreshRate();
+        applySystemBars("#05070B", false);
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 101); } catch (Exception ignored) {}
@@ -211,7 +232,9 @@ public class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled(true);
         js = readJs();
         wv = new WebView(this);
-        wv.setBackgroundColor(Color.parseColor("#05070C"));
+        wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        wv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        wv.setBackgroundColor(Color.parseColor("#05070B"));
         wv.setFocusable(true);
         wv.setFocusableInTouchMode(true);
         wv.requestFocusFromTouch();
@@ -237,7 +260,7 @@ public class MainActivity extends Activity {
         wv.setDownloadListener((u, uaStr, cd, m, len) -> {
             try {
                 if (u == null || (!u.startsWith("http://") && !u.startsWith("https://"))) {
-                    Toast.makeText(this, "Неподдерживаемая ссылка загрузки", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, "Неподдерживаемая ссылка", Toast.LENGTH_SHORT).show();
                     return;
                 }
                 DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
@@ -304,7 +327,7 @@ public class MainActivity extends Activity {
                     int c = err.getErrorCode();
                     if (c == ERROR_HOST_LOOKUP || c == ERROR_CONNECT || c == ERROR_TIMEOUT || c == ERROR_IO) {
                         v.loadDataWithBaseURL("https://www.bilimclass.kz/offline",
-                            "<!doctype html><html><body style='margin:0;background:#05070C'></body></html>",
+                            "<!doctype html><html><body style='margin:0;background:#05070B'></body></html>",
                             "text/html", "UTF-8", null);
                     }
                 }
@@ -322,6 +345,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        enableHighRefreshRate();
         try { BilimWidgetProvider.updateAll(this); } catch (Exception ignored) {}
         if (wv != null) wv.evaluateJavascript("window.__bosResume&&window.__bosResume()", null);
     }
